@@ -37,9 +37,6 @@ class AnnasArchiveProvider(MetadataProvider):
         from metadatarr.client import AnnasArchiveClient
         self._client = AnnasArchiveClient()
 
-    def is_available(self) -> bool:
-        return True
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None

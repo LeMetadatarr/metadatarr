@@ -19,6 +19,7 @@ from metadatarr.resolve.base import (
     ProviderMatch,
     ResolutionConflict,
     ResolveResult,
+    ScraperBackedProvider,
     SearchCandidate,
     active_providers,
     all_providers,
@@ -80,6 +81,7 @@ __all__ = [
     "entities_by_role",
     # providers / resolver
     "MetadataProvider",
+    "ScraperBackedProvider",
     "ProviderMatch",
     "ProviderError",
     "ResolutionConflict",

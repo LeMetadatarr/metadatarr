@@ -19,7 +19,7 @@ from __future__ import annotations
 import contextvars
 import warnings
 from abc import ABC, abstractmethod
-from typing import Any, ClassVar, Dict, FrozenSet, List, Optional, Set, Tuple
+from typing import Any, Callable, ClassVar, Dict, FrozenSet, List, Optional, Set, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
@@ -196,9 +196,13 @@ class MetadataProvider(ABC):
     #: the media kinds reaches only the providers that list it here.
     search_kinds: ClassVar[FrozenSet[str]] = frozenset()
 
-    @abstractmethod
     def is_available(self) -> bool:
-        """Return True if the provider has all the configuration it needs."""
+        """Return True if the provider has all the configuration it needs.
+
+        Providers without optional dependencies or required configuration are
+        available by default.
+        """
+        return True
 
     @abstractmethod
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
@@ -259,6 +263,44 @@ class MetadataProvider(ABC):
         fields stay authoritative (first-writer-wins).
         """
         return None
+
+
+class ScraperBackedProvider(MetadataProvider):
+    """Base for providers wrapping an optional third-party client.
+
+    Subclasses set `client_factory` and implement `_lookup(signals)`;
+    the base owns availability guarding, the import trap and the medium check.
+    """
+
+    client_factory: ClassVar[Optional[Callable[[], Any]]] = None
+
+    def __init__(self) -> None:
+        self._client = None
+        self._available = False
+        if self.client_factory is None:
+            return
+        try:
+            self._client = type(self).client_factory()
+            self._available = True
+        except ImportError:
+            pass
+        except Exception as exc:
+            LOG.warning("%s client init failed: %s", self.name, exc)
+
+    def is_available(self) -> bool:
+        return self._available
+
+    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+        if not self._available:
+            return None
+        # Consumers call lookup() directly, without the matches() routing.
+        if self.media and signals.medium and signals.medium not in self.media:
+            return None
+        return self._lookup(signals)
+
+    @abstractmethod
+    def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+        """Query the client; called only when available and the medium fits."""
 
 
 _REGISTRY: Dict[str, MetadataProvider] = {}

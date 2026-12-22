@@ -23,7 +23,7 @@ from typing import Optional
 import requests
 
 from metadatarr.client import fetchable_url
-from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
@@ -46,31 +46,20 @@ def _attr(obj, *names):
     return None
 
 
-class SoundCloudProvider(MetadataProvider):
+class SoundCloudProvider(ScraperBackedProvider):
     name = "soundcloud"
     media = {MediaType.MUSIC}
     playback_type = {PlaybackType.AUDIO}
 
-    def __init__(self) -> None:
-        try:
-            from nuvem_de_som import SoundCloud  # noqa: WPS433
-            self._client = SoundCloud()
-            self._available = True
-        except ImportError:
-            self._client = None
-            self._available = False
-        except Exception as exc:  # pragma: no cover
-            LOG.warning("nuvem_de_som init failed: %s", exc)
-            self._client = None
-            self._available = False
+    @staticmethod
+    def _make_client():
+        from nuvem_de_som import SoundCloud  # noqa: WPS433
+        return SoundCloud()
 
-    def is_available(self) -> bool:
-        return self._available
+    client_factory = _make_client
 
-    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
-        if not (self._available and signals.title):
-            return None
-        if signals.medium and signals.medium != MediaType.MUSIC:
+    def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+        if not signals.title:
             return None
 
         query = f"{signals.artist} {signals.title}" if signals.artist else signals.title

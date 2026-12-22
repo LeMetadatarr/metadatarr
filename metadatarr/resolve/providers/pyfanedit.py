@@ -21,9 +21,7 @@ import re
 import unicodedata
 from typing import Any, Dict, List, Optional
 
-from pyfanedit import FaneditClient
-
-from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, VariantKind, PlaybackType
@@ -91,24 +89,19 @@ def variant_extra(summary: Any) -> Dict[str, Any]:
     return extra
 
 
-class PyfaneditProvider(MetadataProvider):
+class PyfaneditProvider(ScraperBackedProvider):
     name = "pyfanedit"
     media = {MediaType.MOVIE}
     playback_type = {PlaybackType.VIDEO}
 
-    def __init__(self) -> None:
-        try:
-            self._client = FaneditClient()
-            self._available = True
-        except Exception as exc:
-            LOG.warning("pyfanedit init failed: %s", exc)
-            self._client = None
-            self._available = False
+    @staticmethod
+    def _make_client():
+        from pyfanedit import FaneditClient
+        return FaneditClient()
 
-    def is_available(self) -> bool:
-        return self._available
+    client_factory = _make_client
 
-    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+    def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         return None
 
     def search_title(self, title: str) -> list:
