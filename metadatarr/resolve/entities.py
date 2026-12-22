@@ -272,7 +272,23 @@ def allocate_entity_id(role: EntityRole, *, name: str = "",
     return hashlib.sha1(seed.encode("utf-8")).hexdigest()
 
 
-class ProviderEntity(BaseModel):
+class _Aliased:
+    """For a model with a ``name`` and a list of ``aliases``."""
+
+    def merge_alias(self, name: str) -> None:
+        if not name or name == self.name:
+            return
+        # Normalize before dedup so "The Beatles" and "the beatles" don't
+        # create two separate alias entries.
+        norm = _normalize_name(name)
+        if norm == _normalize_name(self.name):
+            return
+        if any(_normalize_name(a) == norm for a in self.aliases):
+            return
+        self.aliases.append(name)
+
+
+class ProviderEntity(_Aliased, BaseModel):
     """One entity contribution from a single provider response.
 
     ``role`` is the contribution category (DIRECTOR / ACTOR / LABEL /
@@ -290,6 +306,7 @@ class ProviderEntity(BaseModel):
     role: EntityRole
     kind: Optional[EntityKind] = None
     name: str
+    aliases: List[str] = Field(default_factory=list)
     image_url: Optional[str] = None
     external_ids: ExternalIds = Field(default_factory=ExternalIds)
     attributes: Dict[str, str] = Field(default_factory=dict)
@@ -307,7 +324,7 @@ class ProviderEntity(BaseModel):
         return self
 
 
-class EntityRecord(BaseModel):
+class EntityRecord(_Aliased, BaseModel):
     """One entry per *entity* in an entities sidecar."""
 
     model_config = ConfigDict(extra="forbid")
@@ -340,18 +357,6 @@ class EntityRecord(BaseModel):
     def touch(self) -> None:
         self.last_updated = _utcnow()
 
-    def merge_alias(self, name: str) -> None:
-        if not name or name == self.name:
-            return
-        # Normalize before dedup so "The Beatles" and "the beatles" don't
-        # create two separate alias entries.
-        norm = _normalize_name(name)
-        if norm == _normalize_name(self.name):
-            return
-        if any(_normalize_name(a) == norm for a in self.aliases):
-            return
-        self.aliases.append(name)
-
 
 class EntitySidecar(BaseModel):
     """Top-level shape of an entities sidecar."""
@@ -383,12 +388,14 @@ def upsert_entity(sidecar: EntitySidecar, candidate: ProviderEntity) -> str:
             role=candidate.role,
             kind=candidate.kind,
             name=candidate.name,
+            aliases=list(candidate.aliases),
             image_url=candidate.image_url,
             external_ids=candidate.external_ids,
         )
         sidecar.entities[eid] = rec
     else:
-        rec.merge_alias(candidate.name)
+        for alias in (candidate.name, *candidate.aliases):
+            rec.merge_alias(alias)
         rec.external_ids = rec.external_ids.merge(candidate.external_ids)
         if not rec.image_url and candidate.image_url:
             rec.image_url = candidate.image_url

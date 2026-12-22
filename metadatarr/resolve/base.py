@@ -405,8 +405,8 @@ def _aggregate_relations(
                 else:
                     existing.external_ids = existing.external_ids.merge(ent.external_ids)
                     existing.attributes = {**ent.attributes, **existing.attributes}
-                    if ent.name and ent.name != existing.name:
-                        existing.merge_alias(ent.name)
+                    for alias in (ent.name, *ent.aliases):
+                        existing.merge_alias(alias)
     return out
 
 

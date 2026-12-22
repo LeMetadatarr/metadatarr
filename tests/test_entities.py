@@ -428,3 +428,33 @@ def test_iheart_fields_round_trip():
     assert ids2.iheart_podcast_id == "2"
     assert ids2.iheart_episode_id == "3"
     assert ids2.iheart_artist_id == "4"
+
+
+def test_one_entity_under_two_names_keeps_the_first_and_records_an_alias():
+    from metadatarr.resolve import ProviderMatch, Signals, consolidate
+
+    def match(provider: str, confidence: float, name: str) -> ProviderMatch:
+        return ProviderMatch(
+            provider=provider, confidence=confidence,
+            relations={EntityRole.ARTIST: [ProviderEntity(
+                name=name, role=EntityRole.ARTIST,
+                external_ids=ExternalIds(musicbrainz_artist="a1"))]})
+
+    result = consolidate([match("b", 0.5, "Ulver (NO)"), match("a", 0.9, "Ulver"),
+                          match("c", 0.4, "ulver")], Signals())
+
+    [artist] = result.relations[EntityRole.ARTIST]
+    assert artist.name == "Ulver"
+    assert artist.aliases == ["Ulver (NO)"]
+
+
+def test_upsert_entity_keeps_the_aliases_of_the_candidate():
+    sidecar = EntitySidecar()
+    ids = ExternalIds(musicbrainz_artist="a1")
+
+    eid = upsert_entity(sidecar, ProviderEntity(
+        name="Ulver", aliases=["Ulver (NO)"], role=EntityRole.ARTIST, external_ids=ids))
+    upsert_entity(sidecar, ProviderEntity(
+        name="Ulver (band)", aliases=["Wolves"], role=EntityRole.ARTIST, external_ids=ids))
+
+    assert sidecar.entities[eid].aliases == ["Ulver (NO)", "Ulver (band)", "Wolves"]
