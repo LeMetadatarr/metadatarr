@@ -36,7 +36,7 @@ def _http() -> CloudflareSession:
 
 def _authenticate() -> Optional[str]:
     global _token
-    key = os.environ.get("TVDB_API_KEY", "")
+    key = os.environ.get("TVDB_API_KEY", "").strip()
     if not key:
         return None
     try:

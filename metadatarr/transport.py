@@ -35,8 +35,10 @@ import hashlib
 import json
 import logging
 import os
+import re
 import threading
 import time
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Dict, Iterator, Optional
 from urllib.parse import urlsplit
@@ -148,6 +150,30 @@ class HostRateLimiter:
         self._sleep(sleep_for)
 
 
+# masking too much only shortens a log line, so any name that ends like a key counts
+_SECRET_PARAM = re.compile(
+    r"([?&;#](?:[\w.%\[\]-]*(?:key|token|secret|passw(?:or)?d|pwd|signature|credentials?)"
+    r"|sig|auth|authorization|jwt|sid|session_?id)(?:\[\]|%5B%5D)?=)[^&;#\s'\"]+",
+    re.IGNORECASE)
+
+
+def _public_url(url: str) -> str:
+    """*url* with its credential parameters masked, for logs and files."""
+    return _SECRET_PARAM.sub(r"\1***", url)
+
+
+@lru_cache(maxsize=None)
+def _purge_secrets(directory: Path) -> None:
+    """Delete the entries of *directory* that hold a URL with a credential."""
+    for path in directory.glob("*.json"):
+        try:
+            entry = json.loads(path.read_text(encoding="utf-8"))
+            if "content_b64" in entry and _public_url(entry["url"]) != entry["url"]:
+                path.unlink()
+        except Exception:  # not an entry of this cache, or unreadable
+            continue
+
+
 # ---------------------------------------------------------------------------
 # Disk cache
 # ---------------------------------------------------------------------------
@@ -189,6 +215,7 @@ class DiskCache:
         self.directory = directory
         self.ttl = ttl  # None = no expiry
         self.directory.mkdir(parents=True, exist_ok=True)
+        _purge_secrets(self.directory)
 
     def _path(self, key: str) -> Path:
         return self.directory / f"{key}.json"
@@ -207,7 +234,7 @@ class DiskCache:
                 except OSError:
                     pass
                 return None
-        LOG.debug("http_cache HIT  %s", url)
+        LOG.debug("http_cache HIT  %s", _public_url(url))
         return _make_response(data)
 
     def discard(self, method: str, url: str, body: Optional[bytes]) -> None:
@@ -225,7 +252,7 @@ class DiskCache:
                 "status_code": response.status_code,
                 "headers": dict(response.headers),
                 "encoding": response.encoding,
-                "url": response.url,
+                "url": _public_url(response.url),
                 "content_b64": base64.b64encode(response.content).decode("ascii"),
             }
             path.write_text(json.dumps(entry, separators=(",", ":")), encoding="utf-8")
@@ -282,7 +309,7 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
             request.method, request.url, request.body)
         if hit is not None:
             return hit
-        LOG.debug("http_cache MISS %s", request.url)
+        LOG.debug("http_cache MISS %s", _public_url(request.url))
         response = super().send(request, **kwargs)
         if response.status_code == 200:
             self._cache.store(request.method, request.url, request.body, response)
