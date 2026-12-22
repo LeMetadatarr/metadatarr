@@ -19,6 +19,8 @@ fastapi = pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from metadatarr.resolve.base import _REGISTRY, MetadataProvider, ProviderMatch, register  # noqa: E402
+from metadatarr.resolve.providers.musicbrainz import MusicBrainzProvider  # noqa: E402
+from metadatarr.resolve.providers.tmdb import TMDBProvider  # noqa: E402
 from metadatarr.server.app import create_app  # noqa: E402
 from metadatarr.version import __version__  # noqa: E402
 from mediavocab import MediaType  # noqa: E402
@@ -106,7 +108,7 @@ class _ConflictingProvider(MetadataProvider):
 
 @pytest.fixture(scope="module", autouse=True)
 def _register_stub_providers():
-    with patch.dict(_REGISTRY):
+    with patch.dict(_REGISTRY, clear=True):
         register(_LowConfidenceProvider())
         register(_HighConfidenceProvider())
         register(_RaisingProvider())
@@ -254,7 +256,16 @@ def _provider_card(html: str, provider_name: str) -> str:
     raise AssertionError(f"no card found for provider {provider_name!r}")
 
 
-def test_ui_providers_lists_available_and_unavailable(client):
+@pytest.fixture()
+def keyed_and_keyless_providers():
+    """Two built-in providers next to the stubs; listing them asks no network."""
+    with patch.dict(_REGISTRY):
+        register(TMDBProvider())
+        register(MusicBrainzProvider())
+        yield
+
+
+def test_ui_providers_lists_available_and_unavailable(keyed_and_keyless_providers, client):
     resp = client.get("/ui/providers")
     assert resp.status_code == 200
     html = resp.text
@@ -269,7 +280,7 @@ def test_ui_providers_lists_available_and_unavailable(client):
     assert "key-gated" in html.lower() or "TMDB_API_KEY" in html
 
 
-def test_ui_providers_musicbrainz_is_available_keyless(client):
+def test_ui_providers_musicbrainz_is_available_keyless(keyed_and_keyless_providers, client):
     """musicbrainz needs no API key and must always show as available."""
     resp = client.get("/ui/providers")
     assert resp.status_code == 200
