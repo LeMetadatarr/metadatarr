@@ -480,9 +480,13 @@ Two things to know about how it runs:
   `resolve(signals, max_workers=N)` to tune.
 - **Cached.** Every provider's candidate list goes through one process-wide
   LRU, whether or not the provider overrides `lookup_candidates`. The key is
-  the provider name plus `signal_hash(signals)`. Empty answers are cached too.
-  A provider that raises is not cached: the next call asks it again. Inspect
-  or clear the cache via `metadatarr.resolve._cache.cache()`.
+  the provider name plus the whole `Signals` bag, with the raw title and
+  artist: "Song" and "Song (Live)" are separate entries. Empty answers are
+  cached too. A provider that raises is not cached: the next call asks it
+  again. Entries have no expiry. They stay until the cache is full (1024
+  entries, least recently used first out), `cache().clear()` runs, or a call
+  inside `metadatarr.transport.bypass_cache()` replaces them. Inspect or clear
+  the cache via `metadatarr.resolve._cache.cache()`.
 
   ```python
   from metadatarr.resolve._cache import cache

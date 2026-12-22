@@ -513,7 +513,7 @@ cache().misses  # int: provider calls
 cache().clear() # force re-fetch (e.g. after adding a new provider)
 ```
 
-Every provider's candidate list is cached, empty ones included. A provider that raises is not cached, so the next call asks it again.
+Every provider's candidate list is cached, empty ones included. A provider that raises is not cached, so the next call asks it again. Entries have no expiry: they stay until the cache is full, `cache().clear()` runs, or a call with the cache bypassed replaces them.
 Pass `resolve(signals, max_workers=N)` to tune parallelism.
 
 HTTP itself flows through a shared session (`metadatarr.transport`) that adds

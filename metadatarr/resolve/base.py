@@ -352,6 +352,7 @@ def _aggregate_relations(
     same name when no id is known) collapse into one :class:`ProviderEntity`
     with their ``external_ids`` and aliases merged.
     """
+    # The matches are cached objects, so merge into copies of their entities.
     out: Dict[EntityRole, List[ProviderEntity]] = {}
     for match in accepted:
         for role, entities in match.relations.items():
@@ -366,7 +367,7 @@ def _aggregate_relations(
                 )
                 existing = index.get(eid)
                 if existing is None:
-                    index[eid] = ent
+                    index[eid] = ent = ent.model_copy(deep=True)
                     bucket.append(ent)
                 else:
                     existing.external_ids = existing.external_ids.merge(ent.external_ids)
@@ -732,7 +733,7 @@ def resolve(signals: Signals, *, max_workers: int = 8,
     touches an adult-genre provider. Lookups run
     concurrently (bounded by *max_workers*) and pass through a cache that
     memoises both hits and misses keyed by
-    ``(provider.name, signal_hash(signals))``. Providers with an empty
+    the provider name and the whole ``signals`` bag. Providers with an empty
     ``media`` set are always included (they declare no restriction).
 
     When ``signals.include_variants`` is True, every active provider's

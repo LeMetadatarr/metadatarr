@@ -6,11 +6,18 @@ we don't re-query the network for inputs we've already failed on.
 
 Three key namespaces share one LRU instance:
 
-- ``(provider_name, signal_hash)`` for :func:`cached_lookup` single matches;
-- ``("cand:" + provider_name, signal_hash)`` for :func:`cached_candidates`
+- ``(provider_name, signals_json)`` for :func:`cached_lookup` single matches;
+- ``("cand:" + provider_name, signals_json)`` for :func:`cached_candidates`
   candidate lists, including empty lists;
 - ``("enrich:" + provider_name, external_ids_hash)`` for
   :func:`cached_enrich` enrichments.
+
+``signals_json`` is the whole :class:`Signals` bag, not its ``signal_hash``:
+providers send the raw title and artist upstream, so "Song" and "Song (Live)"
+are different requests.
+
+Entries have no expiry. They stay until the LRU evicts them, ``clear()`` is
+called, or a bypassed call replaces them.
 
 The single-lookup and candidate namespaces are distinct, so a direct
 :func:`cached_lookup` call and a candidate fan-out may each store their own
@@ -29,7 +36,7 @@ from typing import TYPE_CHECKING, Optional, Tuple
 
 import hashlib
 
-from mediavocab.models.signals import Signals, signal_hash
+from mediavocab.models.signals import Signals
 
 from metadatarr.transport import cache_bypassed
 
@@ -98,7 +105,7 @@ def cache() -> _LRU:
 def cached_lookup(provider: "MetadataProvider",
                   signals: Signals) -> Optional["ProviderMatch"]:
     """Look up *signals* via *provider*, memoising both hits and misses."""
-    key = (provider.name, signal_hash(signals))
+    key = (provider.name, signals.model_dump_json())
     hit = None if cache_bypassed() else _CACHE.get(key)
     if hit is _MISS:
         return None
@@ -118,7 +125,7 @@ def cached_candidates(provider: "MetadataProvider",
     An empty answer is cached too. Each call returns its own list, so a caller
     that sorts or extends it leaves the cached one alone.
     """
-    key = ("cand:" + provider.name, signal_hash(signals))
+    key = ("cand:" + provider.name, signals.model_dump_json())
     found = None if cache_bypassed() else _CACHE.get(key)
     if found is None:
         # A raising provider unwinds here, so failures are never cached and

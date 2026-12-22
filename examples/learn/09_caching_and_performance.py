@@ -1,8 +1,8 @@
 """Step 9 — caching and performance.
 
 Provider responses are cached in-memory. Single lookups use
-``(provider.name, signal_hash(signals))`` keys. Candidate lists use
-``("cand:" + provider.name, signal_hash(signals))`` keys, including lists
+``(provider.name, signals.model_dump_json())`` keys. Candidate lists use
+``("cand:" + provider.name, signals.model_dump_json())`` keys, including lists
 from providers that override ``lookup_candidates()``. A second resolve()
 call with equal signals hits the cache instead of the network.
 
@@ -40,8 +40,8 @@ def main() -> None:
     print("  (in-memory cache hit: every provider returns instantly)")
     print(f"\nCache stats: {cache().hits} hits, {cache().misses} misses, "
           f"{len(cache())} entries")
-    print("\nSingle lookups use (provider.name, signal_hash(signals)) keys.")
-    print("Candidate lists use ('cand:' + provider.name, signal_hash) keys.")
+    print("\nSingle lookups use (provider.name, signals as JSON) keys.")
+    print("Candidate lists use ('cand:' + provider.name, signals as JSON) keys.")
     print("Change any identity field on Signals (title, year, runtime, …)")
     print("and the hash changes, so the cache misses.")
 
