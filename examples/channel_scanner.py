@@ -12,8 +12,7 @@ import argparse
 import sys
 from typing import Dict, List, Optional
 
-from tutubo import classify_video_dict, parse_title
-from tutubo.content_type import ContentType
+from tutubo import Category, classify_category, classify_video, parse_title
 
 from metadatarr.resolve.title_parser import signals_from_title
 from metadatarr.resolve.base import resolve
@@ -38,20 +37,20 @@ FIXTURE_VIDEOS = [
     {"title": "Navy SEALs (1990) Full Movie VHS Legacy Classic", "length": 5880},
 ]
 
-MOVIE_CONTENT_TYPES = {ContentType.MOVIE, ContentType.DOCUMENTARY}
+MOVIE_CONTENT_TYPES = {Category.MOVIE, Category.DOCUMENTARY}
 MIN_LENGTH = 2400
 
 
 def fetch_live(query: str, max_results: int = 50) -> List[dict]:
     from tutubo import search_yt
-    return list(search_yt(query, max_results=max_results))
+    return list(search_yt(query, max_res=max_results))
 
 
 def filter_videos(videos: List[dict]) -> List[dict]:
     kept = []
     for v in videos:
-        ct = classify_video_dict(v)
         length = v.get("length") or v.get("duration") or 0
+        ct = classify_category(classify_video(v.get("title", ""), length=length))
         if ct in MOVIE_CONTENT_TYPES and length > MIN_LENGTH:
             kept.append({**v, "_content_type": ct})
     return kept
@@ -115,7 +114,7 @@ def run(videos: List[dict]) -> None:
     for h, entry in seen_hashes.items():
         sig = entry["signals"]
         v = entry["video"]
-        ct = v.get("_content_type", ContentType.MOVIE)
+        ct = v.get("_content_type", Category.MOVIE)
 
         result = resolve(sig)
 

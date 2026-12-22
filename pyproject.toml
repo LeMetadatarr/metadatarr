@@ -22,7 +22,7 @@ dependencies = [
     # resolver out of the box without optional-extra juggling.
     "pyfanedit>=0.3.1a1",
     "pymetal>=1.0.0a1",
-    "tutubo>=0.1.0",
+    "tutubo>=4.3.1a1",
     "py_bandcamp",
     "nuvem_de_som",
 ]

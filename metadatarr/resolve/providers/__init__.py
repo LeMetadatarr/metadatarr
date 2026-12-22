@@ -10,8 +10,9 @@ single-file drop — no edits to this file required. Providers with
 optional runtime deps (``pymetal``, ``py_bandcamp``, ``nuvem_de_som``,
 ``tutubo``) catch :class:`ImportError` internally and self-disable via
 :meth:`MetadataProvider.is_available`; if a module can't even import,
-this loop logs at DEBUG and continues — so a single broken provider
-never takes down the registry.
+this loop continues, so a single broken provider never takes down the
+registry. A package that is not installed is logged at DEBUG; an installed
+package that fails to import is logged as a WARNING.
 
 After the built-ins, installed distributions that declare entry points in
 the ``metadatarr.providers`` group are loaded (see ``_plugins.py``); a
@@ -24,10 +25,9 @@ currently usable; :func:`all_providers` returns the full registry.
 from __future__ import annotations
 
 import importlib as _importlib
-import logging as _logging
 import pkgutil as _pkgutil
 
-_LOG = _logging.getLogger("metadatarr.resolve.providers")
+from metadatarr.resolve._errors import log_unavailable
 
 
 def _autoload() -> None:
@@ -37,7 +37,7 @@ def _autoload() -> None:
         try:
             _importlib.import_module(f"{__name__}.{info.name}")
         except ImportError as exc:
-            _LOG.debug("%s provider unavailable: %s", info.name, exc)
+            log_unavailable(info.name, exc)
 
 
 _autoload()

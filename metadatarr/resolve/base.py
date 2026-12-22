@@ -17,13 +17,14 @@ from mediavocab import MediaType
 from __future__ import annotations
 
 import contextvars
+import time
 import warnings
 from abc import ABC, abstractmethod
 from typing import Any, Callable, ClassVar, Dict, FrozenSet, List, Optional, Set, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
-from metadatarr.resolve._errors import LOG, ProviderError, trap
+from metadatarr.resolve._errors import LOG, ProviderError, log_unavailable, trap
 from metadatarr.resolve.entities import (
     EntityRole,
     ProviderEntity,
@@ -195,6 +196,13 @@ class MetadataProvider(ABC):
     #: ``studio``, ``scene``, ...). A candidates request for a kind outside
     #: the media kinds reaches only the providers that list it here.
     search_kinds: ClassVar[FrozenSet[str]] = frozenset()
+    #: Evidence from user uploads, not from a catalogue. :func:`consolidate`
+    #: uses these matches only when it accepts no catalogue match, so they
+    #: never veto or change one.
+    weak_evidence: ClassVar[bool] = False
+    #: Seconds a fan-out round waits for this provider, when shorter than the
+    #: round's deadline. ``None`` leaves the round's deadline alone.
+    timeout: ClassVar[Optional[float]] = None
 
     def is_available(self) -> bool:
         """Return True if the provider has all the configuration it needs.
@@ -290,8 +298,8 @@ class ScraperBackedProvider(MetadataProvider):
         try:
             self._client = type(self).client_factory()
             self._available = True
-        except ImportError:
-            pass
+        except ImportError as exc:
+            log_unavailable(self.name, exc)
         except Exception as exc:
             LOG.warning("%s client init failed: %s", self.name, exc)
 
@@ -428,6 +436,9 @@ def consolidate(matches: List[ProviderMatch], local: Signals) -> ResolveResult:
     running consolidation are dropped and surface as ``signals=None`` in
     the result (``external_ids`` and ``accepted`` still reflect what was
     collected up to that point).
+
+    Matches of a :attr:`MetadataProvider.weak_evidence` provider are left out
+    of the result altogether when a catalogue match is accepted.
     """
     consolidated = local
     external = ExternalIds()
@@ -439,9 +450,12 @@ def consolidate(matches: List[ProviderMatch], local: Signals) -> ResolveResult:
 
     # Stable sort by confidence descending — when two matches tie we keep
     # the original input order so callers retain a predictable result.
-    ordered = sorted(matches, key=lambda m: m.confidence, reverse=True)
+    weak = {name for name, p in _REGISTRY.items() if p.weak_evidence}
+    ordered = sorted(matches, key=lambda m: (m.provider in weak, -m.confidence))
 
     for m in ordered:
+        if m.provider in weak and anchor_provider not in (None, *weak):
+            break
         local_clash = compare(local, m.signals)
         if local_clash:
             dropped.append(m)
@@ -543,8 +557,15 @@ def _run_pool(providers: List["MetadataProvider"],
     # context variables (e.g. ``transport.bypass_cache``) reach the providers.
     futures = {pool.submit(contextvars.copy_context().run, fn, p): p for p in providers}
     results: list = []
+    start = time.monotonic()
+    limits = {fut: min((t for t in (deadline, p.timeout) if t is not None), default=None)
+              for fut, p in futures.items()}
     try:
-        done, _not_done = wait(futures, timeout=deadline)
+        done = set()
+        # Shortest limit first: all providers run at once, from `start`.
+        for fut in sorted(futures, key=lambda f: (limits[f] is None, limits[f] or 0)):
+            left = None if limits[fut] is None else max(0, start + limits[fut] - time.monotonic())
+            done |= wait([fut], timeout=left).done
         # Iterate in *provider input order*, not `done`'s set-iteration
         # order — `wait()` returns unordered sets, and consolidate()/
         # candidates() do a stable sort on confidence, so equal-confidence
@@ -569,12 +590,12 @@ def _run_pool(providers: List["MetadataProvider"],
                         ))
             else:
                 LOG.warning("provider %s exceeded %ss fan-out deadline during %s",
-                            provider.name, deadline, stage)
+                            provider.name, limits[fut], stage)
                 if sink is not None:
                     sink.append(ProviderError(
                         provider=provider.name, stage=stage,
                         error_type="TimeoutError",
-                        message=f"provider exceeded {deadline}s fan-out deadline",
+                        message=f"provider exceeded {limits[fut]}s fan-out deadline",
                     ))
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
