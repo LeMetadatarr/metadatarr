@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.4a1](https://github.com/LeMetadatarr/metadatarr/tree/0.26.4a1) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.3a1...0.26.4a1)
+
+**Merged pull requests:**
+
+- fix: take xazam from PyPI so that PyPI accepts the upload [\#131](https://github.com/LeMetadatarr/metadatarr/pull/131) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.26.3a1](https://github.com/LeMetadatarr/metadatarr/tree/0.26.3a1) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.2a5...0.26.3a1)
