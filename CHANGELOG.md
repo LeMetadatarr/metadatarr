@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.2a3](https://github.com/LeMetadatarr/metadatarr/tree/0.26.2a3) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.2a2...0.26.2a3)
+
+**Merged pull requests:**
+
+- ci: run the release-label workflow on pull\_request [\#126](https://github.com/LeMetadatarr/metadatarr/pull/126) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.26.2a2](https://github.com/LeMetadatarr/metadatarr/tree/0.26.2a2) (2026-11-14)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.2a1...0.26.2a2)
@@ -551,10 +559,6 @@
 ## [0.4.1a3](https://github.com/LeMetadatarr/metadatarr/tree/0.4.1a3) (2026-06-27)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.4.1a2...0.4.1a3)
-
-**Merged pull requests:**
-
-- docs: provider-authoring, testing, and contributing guides [\#17](https://github.com/LeMetadatarr/metadatarr/pull/17) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.4.1a2](https://github.com/LeMetadatarr/metadatarr/tree/0.4.1a2) (2026-06-27)
 
