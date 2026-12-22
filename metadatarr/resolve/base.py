@@ -196,9 +196,13 @@ class MetadataProvider(ABC):
     #: the media kinds reaches only the providers that list it here.
     search_kinds: ClassVar[FrozenSet[str]] = frozenset()
 
-    @abstractmethod
     def is_available(self) -> bool:
-        """Return True if the provider has all the configuration it needs."""
+        """Return True if the provider has all the configuration it needs.
+
+        Providers without optional dependencies or required configuration are
+        available by default.
+        """
+        return True
 
     @abstractmethod
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:

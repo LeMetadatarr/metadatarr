@@ -5,7 +5,7 @@ import logging
 from typing import Optional
 
 from mediavocab.models.signals import Signals
-from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider
+from metadatarr.resolve.base import MetadataProvider, ProviderMatch, ScraperBackedProvider
 
 
 class _ImportErrorProvider(ScraperBackedProvider):
@@ -111,3 +111,16 @@ def test_client_injection_still_works() -> None:
     assert provider.lookup_calls == 1
     assert match is not None
     assert match.signals.title == "injected"
+
+
+def test_manual_provider_defaults_to_available() -> None:
+    class _ManualProvider(MetadataProvider):
+        name = "test_manual"
+
+        def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+            return None
+
+    provider = _ManualProvider()
+
+    assert provider.is_available() is True
+    assert provider.lookup(Signals(title="Example")) is None
