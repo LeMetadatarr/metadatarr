@@ -83,9 +83,6 @@ class YouTubeMusicProvider(MetadataProvider):
     media = {MediaType.MUSIC}
     playback_type = {PlaybackType.AUDIO}
 
-    def is_available(self) -> bool:
-        return True
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None

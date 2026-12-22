@@ -20,8 +20,8 @@ done
 | 5 | `05_variants_fanout.py` | `include_variants=True` for cuts, editions, fanedits |
 | 6 | `06_direct_provider.py` | Bypass the resolver, talk to one provider |
 | 7 | `07_voice_agent_routing.py` | Verb → `PlaybackType` for "play"/"watch"/"read" |
-| 8 | `08_writing_a_provider.py` | Subclass `MetadataProvider`, declare three axes, `register()` |
-| 9 | `09_caching_and_performance.py` | The `signal_hash` cache and how to keep it warm |
+| 8 | `08_writing_a_provider.py` | Subclass `ScraperBackedProvider`, declare three axes, `register()` |
+| 9 | `09_caching_and_performance.py` | The lookup cache and how to keep it warm |
 | 10 | `10_diagnostics.py` | `ResolveResult.provider_errors` — telling "no match" from "the lookup broke" |
 
 Most queries hit live APIs (MusicBrainz, Wikidata, OpenLibrary, …). They're

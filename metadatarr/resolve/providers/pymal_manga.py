@@ -12,32 +12,29 @@ from mediavocab import MediaType, PlaybackType
 from mediavocab.models import ExternalIds
 from mediavocab.models.signals import Signals
 from mediavocab.taxonomy import GENRE_MANGA
-from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
 from metadatarr.resolve.providers._pymal_common import (
     LOG,
     _arm_enrich,
     _arm_enrich_any,
-    _check_available,
+    _pymal_client_factory,
     _manga_card_to_match,
     _relations_from_manga,
 )
 
 
-class PymalMangaProvider(MetadataProvider):
+class PymalMangaProvider(ScraperBackedProvider):
     name = "pymal_manga"
     media = {MediaType.COMIC}
     playback_type = {PlaybackType.PAGED}
     genre_filter = {GENRE_MANGA}
+    client_factory = staticmethod(_pymal_client_factory)
 
-    def is_available(self) -> bool:
-        return _check_available()
-
-    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+    def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title or not self.matches(signals):
             return None
         try:
-            import pymal as _pymal
-            results = _pymal.search_manga(signals.title)
+            results = self._client.search_manga(signals.title)
         except Exception as exc:
             LOG.warning("pymal_manga search failed: %s", exc)
             return None

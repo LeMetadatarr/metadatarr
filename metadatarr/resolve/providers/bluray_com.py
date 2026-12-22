@@ -30,9 +30,6 @@ class BlurayComProvider(MetadataProvider):
         from metadatarr.client import BlurayComClient
         self._client = BlurayComClient()
 
-    def is_available(self) -> bool:
-        return True
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None

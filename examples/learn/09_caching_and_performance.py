@@ -42,8 +42,8 @@ def main() -> None:
           f"{len(cache())} entries")
     print("\nSingle lookups use (provider.name, signals as JSON) keys.")
     print("Candidate lists use ('cand:' + provider.name, signals as JSON) keys.")
-    print("Change any identity field on Signals (title, year, runtime, …)")
-    print("and the hash changes, so the cache misses.")
+    print("Change any field on Signals (title, year, runtime, …)")
+    print("and the key changes, so the cache misses.")
 
 
 if __name__ == "__main__":

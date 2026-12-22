@@ -19,7 +19,7 @@ from __future__ import annotations
 import contextvars
 import warnings
 from abc import ABC, abstractmethod
-from typing import Any, ClassVar, Dict, FrozenSet, List, Optional, Set, Tuple
+from typing import Any, Callable, ClassVar, Dict, FrozenSet, List, Optional, Set, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
@@ -31,7 +31,7 @@ from metadatarr.resolve.entities import (
     allocate_entity_id,
 )
 from mediavocab.models import ExternalIds
-from metadatarr.resolve.mappings import apply_mappings
+from metadatarr.resolve.mappings import apply_all_mappings
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, SignalConflict, compare_signals as compare, merge_signals as merged
 
@@ -196,9 +196,13 @@ class MetadataProvider(ABC):
     #: the media kinds reaches only the providers that list it here.
     search_kinds: ClassVar[FrozenSet[str]] = frozenset()
 
-    @abstractmethod
     def is_available(self) -> bool:
-        """Return True if the provider has all the configuration it needs."""
+        """Return True if the provider has all the configuration it needs.
+
+        Providers without optional dependencies or required configuration are
+        available by default.
+        """
+        return True
 
     @abstractmethod
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
@@ -267,6 +271,44 @@ class MetadataProvider(ABC):
         fields stay authoritative (first-writer-wins).
         """
         return None
+
+
+class ScraperBackedProvider(MetadataProvider):
+    """Base for providers wrapping an optional third-party client.
+
+    Subclasses set `client_factory` and implement `_lookup(signals)`;
+    the base owns availability guarding, the import trap and the medium check.
+    """
+
+    client_factory: ClassVar[Optional[Callable[[], Any]]] = None
+
+    def __init__(self) -> None:
+        self._client = None
+        self._available = False
+        if self.client_factory is None:
+            return
+        try:
+            self._client = type(self).client_factory()
+            self._available = True
+        except ImportError:
+            pass
+        except Exception as exc:
+            LOG.warning("%s client init failed: %s", self.name, exc)
+
+    def is_available(self) -> bool:
+        return self._available
+
+    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+        if not self._available:
+            return None
+        # Consumers call lookup() directly, without the matches() routing.
+        if self.media and signals.medium and signals.medium not in self.media:
+            return None
+        return self._lookup(signals)
+
+    @abstractmethod
+    def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+        """Query the client; called only when available and the medium fits."""
 
 
 _REGISTRY: Dict[str, MetadataProvider] = {}
@@ -418,10 +460,7 @@ def consolidate(matches: List[ProviderMatch], local: Signals) -> ResolveResult:
             ))
             continue
         consolidated = merged(consolidated, m.signals)
-        enriched = m.external_ids
-        for role in EntityRole:
-            enriched = apply_mappings(role, enriched)
-        external = external.merge(enriched)
+        external = external.merge(apply_all_mappings(m.external_ids))
         accepted.append(m)
         if anchor_provider is None:
             anchor_provider = m.provider
@@ -795,9 +834,8 @@ def enrich(external_ids: ExternalIds, *,
     :meth:`ExternalIds.merge`, which is first-writer-wins — so the input's
     own IDs are preserved and providers only fill in missing slots.
 
-    When ``apply_maps`` is true (the default), :func:`apply_mappings` is
-    run for every :class:`EntityKind` after merging. Today mappings only
-    fire during :func:`consolidate`; this lets ID-only callers benefit too.
+    When ``apply_maps`` is true (the default), :func:`apply_all_mappings`
+    runs after merging, as it does in :func:`consolidate`.
 
     Use cases:
 
@@ -829,6 +867,5 @@ def enrich(external_ids: ExternalIds, *,
             out = out.merge(extra)
 
     if apply_maps:
-        for role in EntityRole:
-            out = apply_mappings(role, out)
+        out = apply_all_mappings(out)
     return out

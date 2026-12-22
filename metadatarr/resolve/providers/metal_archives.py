@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from typing import List, Optional
 
-from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
@@ -26,26 +26,17 @@ from mediavocab.models.signals import Signals, match_quality
 LOG = logging.getLogger("metadatarr.resolve.providers.metal_archives")
 
 
-class MetalArchivesProvider(MetadataProvider):
+class MetalArchivesProvider(ScraperBackedProvider):
     name = "metal_archives"
     media = {MediaType.MUSIC}
     playback_type = {PlaybackType.AUDIO}
 
-    def __init__(self) -> None:
-        try:
-            from pymetal import MetalArchives  # noqa: WPS433
-            self._client = MetalArchives()
-            self._available = True
-        except ImportError:
-            self._client = None
-            self._available = False
-        except Exception as exc:  # pragma: no cover — pymetal init failure
-            LOG.warning("pymetal init failed: %s", exc)
-            self._client = None
-            self._available = False
+    @staticmethod
+    def _make_client():
+        from pymetal import MetalArchives  # noqa: WPS433
+        return MetalArchives()
 
-    def is_available(self) -> bool:
-        return self._available
+    client_factory = _make_client
 
     # ------------------------------------------------------------------
     # Search
@@ -93,7 +84,7 @@ class MetalArchivesProvider(MetadataProvider):
     # Lookups
     # ------------------------------------------------------------------
 
-    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+    def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         try:
             hits = self._search(signals)
         except Exception as exc:

@@ -123,9 +123,6 @@ class DVDCompareProvider(MetadataProvider):
         from metadatarr.client import DVDCompareClient
         self._client = DVDCompareClient()
 
-    def is_available(self) -> bool:
-        return True
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None

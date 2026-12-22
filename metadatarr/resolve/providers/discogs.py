@@ -51,9 +51,6 @@ class DiscogsProvider(MetadataProvider):
         from metadatarr.client import DiscogsClient
         self._client = DiscogsClient(token=token)
 
-    def is_available(self) -> bool:
-        return True
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None

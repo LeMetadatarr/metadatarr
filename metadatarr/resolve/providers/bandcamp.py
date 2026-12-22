@@ -28,7 +28,7 @@ from urllib.parse import urljoin
 import requests
 
 from metadatarr.client import fetchable_url
-from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from metadatarr.transport import make_session
 from mediavocab.models import ExternalIds
@@ -103,31 +103,20 @@ def confirm_track_url(url: str, *, timeout: float = 10.0) -> bool:
     return 200 <= resp.status_code < 400
 
 
-class BandcampProvider(MetadataProvider):
+class BandcampProvider(ScraperBackedProvider):
     name = "bandcamp"
     media = {MediaType.MUSIC}
     playback_type = {PlaybackType.AUDIO}
 
-    def __init__(self) -> None:
-        try:
-            from py_bandcamp import BandCamp  # noqa: WPS433
-            self._client = BandCamp()
-            self._available = True
-        except ImportError:
-            self._client = None
-            self._available = False
-        except Exception as exc:  # pragma: no cover
-            LOG.warning("py_bandcamp init failed: %s", exc)
-            self._client = None
-            self._available = False
+    @staticmethod
+    def _make_client():
+        from py_bandcamp import BandCamp  # noqa: WPS433
+        return BandCamp()
 
-    def is_available(self) -> bool:
-        return self._available
+    client_factory = _make_client
 
-    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
-        if not (self._available and signals.title):
-            return None
-        if signals.medium and signals.medium != MediaType.MUSIC:
+    def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+        if not signals.title:
             return None
 
         query = f"{signals.artist} {signals.title}" if signals.artist else signals.title

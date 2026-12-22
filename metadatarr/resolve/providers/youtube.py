@@ -50,9 +50,6 @@ class YouTubeProvider(MetadataProvider):
     # YouTube hosts both video and audio (podcast) content. Universal modality.
     playback_type: set = set()
 
-    def is_available(self) -> bool:
-        return True
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None

@@ -729,7 +729,8 @@ treated identically.
 ### How matching works
 
 When `consolidate()` accepts a provider match it calls
-`apply_mappings(role, external_ids)` for every `EntityRole`.  The store
+`apply_all_mappings(external_ids)`, which tries every `EntityRole` in turn.
+`enrich()` does the same after it merges the provider answers.  The store
 checks every `(key, value)` pair in the incoming `ExternalIds` against its
 reverse index.  On a hit the mapping entry's identifiers are merged into the
 result (the live result takes precedence over mapping values, so a freshly
@@ -739,6 +740,11 @@ This means: if a Bandcamp result carries `bandcamp_artist_url` that matches
 a mapping entry which also declares `soundcloud_user_id`, the consolidated
 `ExternalIds` will contain both: even though Bandcamp knows nothing about
 SoundCloud.
+
+An identifier that one role's entry adds can match an entry of a later role.
+Each check is a dictionary lookup, so the size of the mapping file has little
+effect on the time.  `python examples/bench_mappings.py` measures the step
+offline.
 
 #### Probabilistic mappings (`score`)
 
@@ -765,7 +771,9 @@ out = get_store().apply(EntityRole.ARTIST,
 ### Using the mapping store directly
 
 ```python
-from metadatarr.resolve.mappings import get_store, reload, apply_mappings, add_mapping
+from metadatarr.resolve.mappings import (
+    add_mapping, apply_all_mappings, apply_mappings, get_store, reload,
+)
 from metadatarr.resolve.entities import EntityRole
 from mediavocab.models import ExternalIds
 
@@ -773,6 +781,9 @@ from mediavocab.models import ExternalIds
 ids = ExternalIds(extra={"bandcamp_artist_url": "https://piratech.bandcamp.com/"})
 enriched = apply_mappings(EntityRole.ARTIST, ids)
 print(enriched.extra.get("soundcloud_user_id"))  # → "987654" if declared
+
+# The same for every role at once, as consolidate() and enrich() do
+enriched = apply_all_mappings(ids)
 
 # Register a mapping at runtime (process-lifetime only; not persisted to file)
 add_mapping(

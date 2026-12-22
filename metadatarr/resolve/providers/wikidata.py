@@ -47,9 +47,6 @@ class WikidataProvider(MetadataProvider):
     # Universal — Wikidata covers every modality through Q-id cross-reference.
     playback_type: set = set()
 
-    def is_available(self) -> bool:
-        return True
-
     def _client(self) -> WikidataClient:
         client = WikidataClient()
         client._session = _SESSION

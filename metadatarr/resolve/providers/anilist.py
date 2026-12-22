@@ -72,9 +72,6 @@ class AniListProvider(MetadataProvider):
     playback_type = {PlaybackType.VIDEO, PlaybackType.PAGED}
     genre_filter = {GENRE_ANIME, GENRE_MANGA}
 
-    def is_available(self) -> bool:
-        return True
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None

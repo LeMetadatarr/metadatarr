@@ -20,32 +20,29 @@ from mediavocab import MediaType, PlaybackType
 from mediavocab.models import ExternalIds
 from mediavocab.models.signals import Signals
 from mediavocab.taxonomy import GENRE_ANIME
-from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
 from metadatarr.resolve.providers._pymal_common import (
     LOG,
     _anime_card_to_match,
     _arm_enrich,
     _arm_enrich_any,
-    _check_available,
+    _pymal_client_factory,
     _relations_from_anime,
 )
 
 
-class PymalAnimeProvider(MetadataProvider):
+class PymalAnimeProvider(ScraperBackedProvider):
     name = "pymal_anime"
     media = {MediaType.EPISODIC_SERIES, MediaType.MOVIE}
     playback_type = {PlaybackType.VIDEO}
     genre_filter = {GENRE_ANIME}
+    client_factory = staticmethod(_pymal_client_factory)
 
-    def is_available(self) -> bool:
-        return _check_available()
-
-    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+    def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title or not self.matches(signals):
             return None
         try:
-            import pymal as _pymal
-            results = _pymal.search_anime(signals.title)
+            results = self._client.search_anime(signals.title)
         except Exception as exc:
             LOG.warning("pymal_anime search failed: %s", exc)
             return None

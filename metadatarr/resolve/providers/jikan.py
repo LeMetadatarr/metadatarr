@@ -43,9 +43,6 @@ class JikanAnimeProvider(MetadataProvider):
     playback_type = {PlaybackType.VIDEO}
     genre_filter = {GENRE_ANIME}
 
-    def is_available(self) -> bool:
-        return True
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None
@@ -115,9 +112,6 @@ class JikanMangaProvider(MetadataProvider):
     media = {MediaType.COMIC}
     playback_type = {PlaybackType.PAGED}
     genre_filter = {GENRE_MANGA}
-
-    def is_available(self) -> bool:
-        return True
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
