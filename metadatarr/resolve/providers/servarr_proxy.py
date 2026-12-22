@@ -60,9 +60,6 @@ class ServarrProxyProvider(MetadataProvider):
         self._client = ArrMetadataClient()
         self._ol = OpenLibraryClient()
 
-    def is_available(self) -> bool:
-        return True
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None

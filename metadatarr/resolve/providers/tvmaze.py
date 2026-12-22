@@ -30,13 +30,8 @@ class TVmazeProvider(MetadataProvider):
     def __init__(self) -> None:
         self._client = TVmazeClient()
 
-    def is_available(self) -> bool:
-        return True
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
-            return None
-        if signals.medium and signals.medium != MediaType.EPISODIC_SERIES:
             return None
 
         try:

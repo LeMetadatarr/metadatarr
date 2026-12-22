@@ -39,13 +39,8 @@ class AudioDBProvider(MetadataProvider):
     def __init__(self) -> None:
         self._client = AudioDBClient()
 
-    def is_available(self) -> bool:
-        return True  # no auth, no optional deps
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
-            return None
-        if signals.medium and signals.medium != MediaType.MUSIC:
             return None
 
         artist_query = signals.artist or ""

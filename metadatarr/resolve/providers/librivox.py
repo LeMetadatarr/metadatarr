@@ -45,13 +45,8 @@ class LibriVoxProvider(MetadataProvider):
     media = {MediaType.AUDIOBOOK}
     playback_type = {PlaybackType.AUDIO}
 
-    def is_available(self) -> bool:
-        return True
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
-            return None
-        if signals.medium and signals.medium != MediaType.AUDIOBOOK:
             return None
 
         # The LibriVox API returns HTTP 500 when ``title=^X`` and

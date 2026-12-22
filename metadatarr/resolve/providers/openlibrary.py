@@ -35,13 +35,8 @@ class OpenLibraryProvider(MetadataProvider):
         from metadatarr.client import OpenLibraryClient
         self._client = OpenLibraryClient()
 
-    def is_available(self) -> bool:
-        return True
-
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
-            return None
-        if signals.medium and signals.medium != MediaType.BOOK:
             return None
 
         try:
