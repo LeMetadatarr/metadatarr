@@ -22,7 +22,7 @@ PROVIDERS = sorted(
 
 QUERYING = {
     MediaType.GENERIC: {"bluray_com", "discogs", "dvdcompare", "tmdb", "tvdb",
-                        "wikidata"},
+                        "wikidata", "youtube"},
     MediaType.GAME: {"bluray_com", "discogs", "dvdcompare", "tmdb", "tvdb",
                      "wikidata"},
 }

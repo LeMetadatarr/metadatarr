@@ -52,7 +52,7 @@ class YouTubeProvider(MetadataProvider):
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None
-        if signals.medium == MediaType.MUSIC:
+        if signals.medium and signals.medium not in self.media:
             return None
 
         try:
@@ -74,7 +74,7 @@ class YouTubeProvider(MetadataProvider):
         category = top["content_type"]
 
         # Skip music content — let youtube_music provider handle it.
-        if category in _MUSIC_CATEGORIES and signals.medium != MediaType.MUSIC_VIDEO:
+        if category in _MUSIC_CATEGORIES:
             return None
 
         extra = {}

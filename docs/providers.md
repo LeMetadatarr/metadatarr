@@ -36,7 +36,7 @@ An empty set on any axis means "accept all" for that axis.
 | ----------------- | -------------------------------- | ----------------- | ------------------------------------------------------ |
 | `apple_podcasts`  | podcast / audio_drama            | AUDIO             | Apple Podcasts search API, core dep: `metadatarr/resolve/providers/podcast_index.py:27` |
 | `wikidata`        | movie / episodic_series / music / book / podcast | universal (empty) | Q-id + cross-references: `metadatarr/resolve/providers/wikidata.py:43` |
-| `youtube`         | movie / episodic_series / podcast / generic | universal (empty) | core dep (`tutubo`), emits channel IDs only, refuses `MUSIC` lookups: `metadatarr/resolve/providers/youtube.py:41` |
+| `youtube`         | movie / episodic_series / podcast / generic | universal (empty) | core dep (`tutubo`), emits channel IDs only, refuses a medium outside this list: `metadatarr/resolve/providers/youtube.py` |
 | `youtube_music`   | music                            | AUDIO             | core dep (`tutubo`), stable browseId entity records: `metadatarr/resolve/providers/youtube_music.py:81` |
 
 | Name              | Media                            | Modality          | Notes                                                  |

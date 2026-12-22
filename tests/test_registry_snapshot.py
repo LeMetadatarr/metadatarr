@@ -38,6 +38,7 @@ EXPECTED_PROVIDER_NAMES = {
     "tvdb",
     "tvmaze",
     "wikidata",
+    "youtube",
     "youtube_music",
 }
 
