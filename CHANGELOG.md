@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.6a1](https://github.com/LeMetadatarr/metadatarr/tree/0.26.6a1) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.5a1...0.26.6a1)
+
+**Merged pull requests:**
+
+- fix: restore the YouTube provider on tutubo 4 [\#133](https://github.com/LeMetadatarr/metadatarr/pull/133) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.26.5a1](https://github.com/LeMetadatarr/metadatarr/tree/0.26.5a1) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.4a1...0.26.5a1)
@@ -496,10 +504,6 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.6.1a1...0.7.0a1)
 
-**Merged pull requests:**
-
-- feat: shared HTTP transport with per-host rate limiting [\#28](https://github.com/LeMetadatarr/metadatarr/pull/28) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.6.1a1](https://github.com/LeMetadatarr/metadatarr/tree/0.6.1a1) (2026-08-03)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.6.0a1...0.6.1a1)
@@ -511,10 +515,6 @@
 ## [0.6.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.6.0a1) (2026-08-03)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.5.1a8...0.6.0a1)
-
-**Merged pull requests:**
-
-- feat: record swallowed provider failures on the resolve result [\#27](https://github.com/LeMetadatarr/metadatarr/pull/27) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.5.1a8](https://github.com/LeMetadatarr/metadatarr/tree/0.5.1a8) (2026-08-03)
 
