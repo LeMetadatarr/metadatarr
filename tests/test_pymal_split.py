@@ -9,7 +9,7 @@ imports keep working, and must not register anything itself.
 from __future__ import annotations
 
 import metadatarr.resolve.providers  # noqa: F401 — triggers registration
-from metadatarr.resolve.base import _REGISTRY
+from metadatarr.resolve.base import _REGISTRY, ScraperBackedProvider
 
 
 def test_old_import_path_still_works():
@@ -46,6 +46,21 @@ def test_four_pymal_providers_registered_exactly_once():
         # under that name and that it is the split module's class.
         instances = [v for k, v in _REGISTRY.items() if k == provider_name]
         assert len(instances) == 1
+
+
+def test_pymal_providers_use_scraper_backed_base():
+    from metadatarr.resolve.providers.pymal_anime import PymalAnimeProvider
+    from metadatarr.resolve.providers.pymal_character import PymalCharacterProvider
+    from metadatarr.resolve.providers.pymal_manga import PymalMangaProvider
+    from metadatarr.resolve.providers.pymal_person import PymalPersonProvider
+
+    for provider_class in (
+        PymalAnimeProvider,
+        PymalMangaProvider,
+        PymalPersonProvider,
+        PymalCharacterProvider,
+    ):
+        assert issubclass(provider_class, ScraperBackedProvider)
 
 
 def test_registered_instances_come_from_split_modules_not_shim():
