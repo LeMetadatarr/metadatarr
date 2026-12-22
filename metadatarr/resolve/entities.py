@@ -172,8 +172,9 @@ _RELATION_ROLE: Dict[EntityRole, RelationRole] = {
 
 def _normalize_name(name: str) -> str:
     name = (name or "").lower()
-    name = re.sub(r"[\W_]+", " ", name, flags=re.UNICODE)
-    return " ".join(name.split())
+    words = re.sub(r"[\W_]+", " ", name, flags=re.UNICODE)
+    # A name of symbols only ("!!!") stays itself.
+    return " ".join(words.split()) or name.strip()
 
 
 def _dominant_external_id(ext: ExternalIds, role: EntityRole) -> Optional[str]:
@@ -276,11 +277,15 @@ class _Aliased:
     """For a model with a ``name`` and a list of ``aliases``."""
 
     def merge_alias(self, name: str) -> None:
-        if not name or name == self.name:
+        if not name.strip():
             return
         # Normalize before dedup so "The Beatles" and "the beatles" don't
         # create two separate alias entries.
         norm = _normalize_name(name)
+        if not self.name.strip():
+            self.name = name
+            self.aliases = [a for a in self.aliases if _normalize_name(a) != norm]
+            return
         if norm == _normalize_name(self.name):
             return
         if any(_normalize_name(a) == norm for a in self.aliases):
@@ -388,18 +393,17 @@ def upsert_entity(sidecar: EntitySidecar, candidate: ProviderEntity) -> str:
             role=candidate.role,
             kind=candidate.kind,
             name=candidate.name,
-            aliases=list(candidate.aliases),
             image_url=candidate.image_url,
             external_ids=candidate.external_ids,
         )
         sidecar.entities[eid] = rec
     else:
-        for alias in (candidate.name, *candidate.aliases):
-            rec.merge_alias(alias)
         rec.external_ids = rec.external_ids.merge(candidate.external_ids)
         if not rec.image_url and candidate.image_url:
             rec.image_url = candidate.image_url
         rec.touch()
+    for alias in (candidate.name, *candidate.aliases):
+        rec.merge_alias(alias)
     return eid
 
 

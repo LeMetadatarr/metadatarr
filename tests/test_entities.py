@@ -458,3 +458,49 @@ def test_upsert_entity_keeps_the_aliases_of_the_candidate():
         name="Ulver (band)", aliases=["Wolves"], role=EntityRole.ARTIST, external_ids=ids))
 
     assert sidecar.entities[eid].aliases == ["Ulver (NO)", "Ulver (band)", "Wolves"]
+
+
+def _relations(*entities):
+    """Consolidate one match per ``(name, aliases)``, highest confidence first."""
+    from metadatarr.resolve import ProviderMatch, Signals, consolidate
+
+    matches = [ProviderMatch(
+        provider=f"p{n}", confidence=0.9 - n / 10,
+        relations={EntityRole.ARTIST: [ProviderEntity(
+            name=name, aliases=aliases, role=EntityRole.ARTIST,
+            external_ids=ExternalIds(musicbrainz_artist="a1"))]})
+        for n, (name, aliases) in enumerate(entities)]
+    return consolidate(matches, Signals()).relations[EntityRole.ARTIST]
+
+
+def test_a_second_name_of_symbols_only_is_kept():
+    [artist] = _relations(("!!!", []), ("\u2020\u2020\u2020", []), (" !!! ", []))
+
+    assert (artist.name, artist.aliases) == ("!!!", ["\u2020\u2020\u2020"])
+
+
+def test_two_names_of_symbols_only_are_two_entities():
+    assert allocate_entity_id(EntityRole.ARTIST, name="!!!") != allocate_entity_id(
+        EntityRole.ARTIST, name="\u2020\u2020\u2020")
+
+
+def test_a_real_name_replaces_an_empty_one():
+    [artist] = _relations(("", []), ("Ulver", []), ("Ulver (NO)", []))
+
+    assert (artist.name, artist.aliases) == ("Ulver", ["Ulver (NO)"])
+
+
+def test_the_aliases_of_one_provider_are_deduplicated():
+    [artist] = _relations(("Ulver", ["ulver", "Wolves", "wolves", ""]))
+
+    assert artist.aliases == ["Wolves"]
+
+
+def test_upsert_entity_deduplicates_the_aliases_of_a_new_record():
+    sidecar = EntitySidecar()
+
+    eid = upsert_entity(sidecar, ProviderEntity(
+        name="", aliases=["Ulver", "ulver", "Wolves"], role=EntityRole.ARTIST,
+        external_ids=ExternalIds(musicbrainz_artist="a1")))
+
+    assert (sidecar.entities[eid].name, sidecar.entities[eid].aliases) == ("Ulver", ["Wolves"])

@@ -409,13 +409,13 @@ def _aggregate_relations(
                 )
                 existing = index.get(eid)
                 if existing is None:
-                    index[eid] = ent = ent.model_copy(deep=True)
-                    bucket.append(ent)
+                    existing = index[eid] = ent.model_copy(deep=True, update={"aliases": []})
+                    bucket.append(existing)
                 else:
                     existing.external_ids = existing.external_ids.merge(ent.external_ids)
                     existing.attributes = {**ent.attributes, **existing.attributes}
-                    for alias in (ent.name, *ent.aliases):
-                        existing.merge_alias(alias)
+                for alias in (ent.name, *ent.aliases):
+                    existing.merge_alias(alias)
     return out
 
 
