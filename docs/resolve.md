@@ -436,6 +436,10 @@ Default `lookup_candidates` wraps `lookup`. Built-in overrides:
 | `wikidata` | 3 | one search + one entity fetch per candidate |
 | `metal_archives` | 5 | a single song search returns all candidates |
 
+The built-in overrides raise when the upstream fails, so an outage appears in
+[`provider_errors`](#provider-errors--resultprovider_errors) and the next call
+tries again.
+
 Providers without an override still emit a single candidate (their
 `lookup()` result) and participate in confidence ordering normally.
 
@@ -478,10 +482,15 @@ Two things to know about how it runs:
 - **Concurrent.** Provider lookups run in parallel via a
   `ThreadPoolExecutor` (bounded by `max_workers`, default `8`). Pass
   `resolve(signals, max_workers=N)` to tune.
-- **Cached.** Each lookup is keyed on `(provider.name, signal_hash(signals))`
-  and goes through a process-wide LRU. Both **hits** and **misses** are
-  cached, so failed lookups don't re-hit the network. Inspect or clear via
-  `metadatarr.resolve._cache.cache()`.
+- **Cached.** Every provider's candidate list goes through one process-wide
+  LRU, whether or not the provider overrides `lookup_candidates`. The key is
+  the provider name plus the whole `Signals` bag, with the raw title and
+  artist: "Song" and "Song (Live)" are separate entries. Empty answers are
+  cached too. A provider that raises is not cached: the next call asks it
+  again. Entries have no expiry. They stay until the cache is full (1024
+  entries, least recently used first out), `cache().clear()` runs, or a call
+  inside `metadatarr.transport.bypass_cache()` replaces them. Inspect or clear
+  the cache via `metadatarr.resolve._cache.cache()`.
 
   ```python
   from metadatarr.resolve._cache import cache

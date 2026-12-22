@@ -1,6 +1,5 @@
 """Provider lookup cache + concurrent resolve()."""
 import threading
-import time
 from typing import Optional
 
 import pytest
@@ -28,12 +27,12 @@ class _Counted(MetadataProvider):
     """Counts calls so we can confirm cache hit/miss behaviour."""
 
     def __init__(self, name: str, match: Optional[ProviderMatch] = None,
-                 boom: bool = False, sleep: float = 0.0):
+                 boom: bool = False, barrier: Optional[threading.Barrier] = None):
         self.name = name
         self.media = {MediaType.MOVIE}
         self._match = match
         self._boom = boom
-        self._sleep = sleep
+        self._barrier = barrier
         self.calls = 0
         self.lock = threading.Lock()
 
@@ -43,8 +42,8 @@ class _Counted(MetadataProvider):
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         with self.lock:
             self.calls += 1
-        if self._sleep:
-            time.sleep(self._sleep)
+        if self._barrier:
+            self._barrier.wait()
         if self._boom:
             raise RuntimeError("boom")
         return self._match
@@ -87,22 +86,21 @@ def test_cached_lookup_propagates_provider_exception():
 
 
 def test_resolve_runs_providers_concurrently(monkeypatch):
-    """Concurrency: total wall time should be much closer to one provider's
-    sleep than the sum of sleeps."""
-    slow_a = _Counted("slow_a", match=_match("slow_a", tmdb_movie=1), sleep=0.1)
-    slow_b = _Counted("slow_b", match=_match("slow_b", tmdb_movie=1), sleep=0.1)
+    """Each lookup waits for the other at a barrier, so both succeed only if
+    they run at the same time."""
+    barrier = threading.Barrier(2, timeout=5)
+    first = _Counted("first", match=_match("first", tmdb_movie=1), barrier=barrier)
+    second = _Counted("second", match=_match("second", tmdb_movie=1), barrier=barrier)
     # Force resolve() to see only our two stub providers.
     monkeypatch.setattr(
         "metadatarr.resolve.base.active_providers",
-        lambda medium=None: [slow_a, slow_b],
+        lambda medium=None: [first, second],
     )
-    s = Signals(title="X", medium=MediaType.MOVIE)
-    t0 = time.perf_counter()
-    result = resolve(s)
-    elapsed = time.perf_counter() - t0
-    # Sequential would be ~0.20s; concurrent should land well under 0.18s.
-    assert elapsed < 0.18, f"resolve took {elapsed:.3f}s, expected concurrent <0.18s"
-    assert any(m.provider == "slow_a" for m in result.accepted)
+
+    result = resolve(Signals(title="X", medium=MediaType.MOVIE))
+
+    assert result.provider_errors == []
+    assert sorted(m.provider for m in result.accepted) == ["first", "second"]
 
 
 def test_resolve_uses_cache_on_repeat(monkeypatch):

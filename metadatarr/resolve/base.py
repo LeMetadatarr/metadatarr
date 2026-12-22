@@ -227,8 +227,16 @@ class MetadataProvider(ABC):
         upstream API can cheaply rank multiple candidates and you want
         :func:`consolidate` to pick across providers (e.g. namesake bands,
         ambiguous person searches).
+
+        The resolver caches the answer, empty ones included. Let an upstream
+        failure raise: the resolver records it and asks again next time. A
+        caught failure returned as ``[]`` is cached as "no match".
         """
-        match = self.lookup(signals)
+        try:
+            match = self.lookup(signals)
+        except Exception as exc:
+            exc._metadatarr_stage = "lookup"  # read by trap()
+            raise
         return [match] if match is not None else []
 
     def search(self, kind: str, signals: Signals) -> List[SearchCandidate]:
@@ -386,6 +394,7 @@ def _aggregate_relations(
     same name when no id is known) collapse into one :class:`ProviderEntity`
     with their ``external_ids`` and aliases merged.
     """
+    # The matches are cached objects, so merge into copies of their entities.
     out: Dict[EntityRole, List[ProviderEntity]] = {}
     for match in accepted:
         for role, entities in match.relations.items():
@@ -400,7 +409,7 @@ def _aggregate_relations(
                 )
                 existing = index.get(eid)
                 if existing is None:
-                    index[eid] = ent
+                    index[eid] = ent = ent.model_copy(deep=True)
                     bucket.append(ent)
                 else:
                     existing.external_ids = existing.external_ids.merge(ent.external_ids)
@@ -474,24 +483,21 @@ def _gather_candidates(provider: "MetadataProvider",
                        signals: Signals,
                        sink: Optional[List[ProviderError]] = None,
                        ) -> List[ProviderMatch]:
-    """Internal: pull this provider's candidates via the cache when its
-    `lookup_candidates` is the default (single-best wrapper); otherwise call
-    the override directly. A provider that raises is trapped: the failure is
-    logged, recorded in ``sink``, and this returns ``[]``."""
+    """Internal: pull this provider's candidates through the uniform cache.
+
+    The offline layer gets the first chance to answer. A live provider that
+    raises is trapped: the failure is logged, recorded in ``sink``, and this
+    returns ``[]``.
+    """
     from metadatarr.offline import layer
-    from metadatarr.resolve._cache import cached_lookup
+    from metadatarr.resolve._cache import cached_candidates
 
     with trap(provider.name, "offline", sink):
         served = layer.front_candidates(provider.name, signals)
         if served is not None:
             return served
-    if type(provider).lookup_candidates is MetadataProvider.lookup_candidates:
-        with trap(provider.name, "lookup", sink):
-            single = cached_lookup(provider, signals)
-            return layer.stamp_live([single] if single is not None else [])
-        return []
     with trap(provider.name, "candidates", sink):
-        return layer.stamp_live(provider.lookup_candidates(signals) or [])
+        return layer.stamp_live(cached_candidates(provider, signals))
     return []
 
 
@@ -766,7 +772,7 @@ def resolve(signals: Signals, *, max_workers: int = 8,
     touches an adult-genre provider. Lookups run
     concurrently (bounded by *max_workers*) and pass through a cache that
     memoises both hits and misses keyed by
-    ``(provider.name, signal_hash(signals))``. Providers with an empty
+    the provider name and the whole ``signals`` bag. Providers with an empty
     ``media`` set are always included (they declare no restriction).
 
     When ``signals.include_variants`` is True, every active provider's

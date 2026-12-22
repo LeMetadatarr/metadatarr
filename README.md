@@ -503,17 +503,17 @@ See [`docs/physical-disc.md`](docs/physical-disc.md) for a full walkthrough.
 
 ## Caching and concurrency
 
-`resolve()` is concurrent (default 8 workers via `ThreadPoolExecutor`) and process-level cached:
+`resolve()` and `candidates()` are concurrent (default 8 workers via `ThreadPoolExecutor`) and process-level cached:
 
 ```python
 from metadatarr.resolve._cache import cache
 
-cache().hits    # int: cached lookups served
-cache().misses  # int: network hits
+cache().hits    # int: cached answers served
+cache().misses  # int: provider calls
 cache().clear() # force re-fetch (e.g. after adding a new provider)
 ```
 
-Both hits and misses are cached, so failed lookups don't re-hit the network on retry.
+Every provider's candidate list is cached, empty ones included. A provider that raises is not cached, so the next call asks it again. Entries have no expiry: they stay until the cache is full, `cache().clear()` runs, or a call with the cache bypassed replaces them.
 Pass `resolve(signals, max_workers=N)` to tune parallelism.
 
 HTTP itself flows through a shared session (`metadatarr.transport`) that adds
