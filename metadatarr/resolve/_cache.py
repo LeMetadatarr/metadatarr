@@ -1,16 +1,25 @@
-"""Provider lookup cache.
+"""Provider lookup and candidate cache.
 
-Wraps :meth:`MetadataProvider.lookup` calls in a process-wide LRU cache
-keyed by ``(provider_name, signal_hash)``. Hits *and* misses are cached:
-a sentinel ``None`` records "this provider has nothing for this input"
-so we don't re-query the network for inputs we've already failed on.
+Wraps provider calls in a process-wide LRU cache. Hits *and* misses are
+cached: a sentinel records "this provider has nothing for this input" so
+we don't re-query the network for inputs we've already failed on.
 
-Inside :func:`metadatarr.transport.bypass_cache` reads are skipped and the
-fresh result replaces the cached one.
+Three key namespaces share one LRU instance:
 
-The cache is opt-in. :func:`metadatarr.resolve.base.resolve` consults
-it via :func:`cached_lookup`; direct ``provider.lookup()`` calls remain
-uncached so unit tests stay deterministic.
+- ``(provider_name, signal_hash)`` for :func:`cached_lookup` single matches;
+- ``("cand:" + provider_name, signal_hash)`` for :func:`cached_candidates`
+  candidate lists, including empty lists;
+- ``("enrich:" + provider_name, external_ids_hash)`` for
+  :func:`cached_enrich` enrichments.
+
+The single-lookup and candidate namespaces are distinct, so a direct
+:func:`cached_lookup` call and a candidate fan-out may each store their own
+result. Inside :func:`metadatarr.transport.bypass_cache` reads are skipped
+and the fresh result replaces the cached one.
+
+The cache is opt-in. :func:`metadatarr.resolve.base.resolve` and
+:func:`metadatarr.resolve.base.candidates` consult it; direct provider calls
+remain uncached so unit tests stay deterministic.
 """
 from __future__ import annotations
 
@@ -37,9 +46,9 @@ _DEFAULT_MAX = 1024
 
 class _LRU:
     """Tiny thread-safe LRU. Avoids functools.lru_cache because we want
-    to expose ``clear`` and ``set_max`` to consumers and the keys aren't
-    hashable in a way functools likes (Signals isn't hashable on its own,
-    and we don't want callers to need to hash it themselves)."""
+    to expose ``clear`` and hit/miss counters to consumers and the keys
+    aren't hashable in a way functools likes (Signals isn't hashable on its
+    own, and we don't want callers to need to hash it themselves)."""
 
     def __init__(self, max_entries: int = _DEFAULT_MAX) -> None:
         self._max = max_entries
@@ -100,6 +109,23 @@ def cached_lookup(provider: "MetadataProvider",
     # and the caller (the fan-out trap) sees the exception.
     _CACHE.put(key, result if result is not None else _MISS)
     return result
+
+
+def cached_candidates(provider: "MetadataProvider",
+                      signals: Signals) -> list["ProviderMatch"]:
+    """Return *provider*'s candidates for *signals*, memoising hits and misses.
+
+    An empty answer is cached too. Each call returns its own list, so a caller
+    that sorts or extends it leaves the cached one alone.
+    """
+    key = ("cand:" + provider.name, signal_hash(signals))
+    found = None if cache_bypassed() else _CACHE.get(key)
+    if found is None:
+        # A raising provider unwinds here, so failures are never cached and
+        # the caller (the fan-out trap) sees the exception.
+        found = tuple(provider.lookup_candidates(signals) or ())
+        _CACHE.put(key, found)
+    return list(found)
 
 
 def _external_ids_hash(external_ids: "ExternalIds") -> str:

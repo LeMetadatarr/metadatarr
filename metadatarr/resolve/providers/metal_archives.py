@@ -56,13 +56,9 @@ class MetalArchivesProvider(MetadataProvider):
             return []
         if signals.medium and signals.medium != MediaType.MUSIC:
             return []
-        try:
-            return list(self._client.search_songs(
-                song_title=signals.title, band_name=signals.artist,
-            ))
-        except Exception as exc:
-            LOG.warning("metal-archives song search failed: %s", exc)
-            return []
+        return list(self._client.search_songs(
+            song_title=signals.title, band_name=signals.artist,
+        ))
 
     def _build_match(self, hit, signals: Signals) -> ProviderMatch:
         # SongSearchHit (pymetal>=1.0): flat record, no nested band/release.
@@ -98,7 +94,11 @@ class MetalArchivesProvider(MetadataProvider):
     # ------------------------------------------------------------------
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
-        hits = self._search(signals)
+        try:
+            hits = self._search(signals)
+        except Exception as exc:
+            LOG.warning("metal-archives song search failed: %s", exc)
+            return None
         if not hits:
             return None
         return self._build_match(hits[0], signals)

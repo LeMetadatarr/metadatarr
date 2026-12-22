@@ -56,12 +56,8 @@ class PymalAnimeProvider(MetadataProvider):
     def lookup_candidates(self, signals: Signals) -> List[ProviderMatch]:
         if not signals.title or not self.matches(signals):
             return []
-        try:
-            import pymal as _pymal
-            results = _pymal.search_anime(signals.title)
-        except Exception as exc:
-            LOG.warning("pymal_anime search failed: %s", exc)
-            return []
+        import pymal as _pymal
+        results = _pymal.search_anime(signals.title)
         top = sorted(results[:10], key=lambda c: c.members or 0, reverse=True)[:5]
         return [_anime_card_to_match(c) for c in top]
 

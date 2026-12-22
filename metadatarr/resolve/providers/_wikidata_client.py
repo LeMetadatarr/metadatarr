@@ -55,18 +55,23 @@ class WikidataIds:
 
 
 class WikidataClient:
+    #: Raise a failed request instead of answering as if nothing was found.
+    raise_errors = False
+
     def __init__(self) -> None:
         self._session = make_session()
         self._session.headers["Accept"] = "application/json"
 
     def _get(self, **params: Any) -> Optional[dict]:
-        """The decoded JSON object, or ``None`` on any transport, status or
-        decoding failure."""
+        """The decoded JSON object. A transport, status or decoding failure
+        raises when ``raise_errors`` is set, else gives ``None``."""
         try:
             r = self._session.get(API, params=params, timeout=20)
             r.raise_for_status()
             data = r.json()
         except Exception:
+            if self.raise_errors:
+                raise
             return None
         return data if isinstance(data, dict) else None
 

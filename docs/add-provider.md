@@ -136,7 +136,9 @@ a non-`KNOWN_GENRES` genre string, so a stray literal fails CI.
 - `lookup_candidates(signals) -> List[ProviderMatch]`: override when the
   upstream API can cheaply rank multiple candidates and you want `consolidate()`
   to pick across providers (namesake bands, ambiguous people). Default wraps
-  `lookup()`.
+  `lookup()`. Unlike `lookup()`, let an upstream failure raise here. The
+  resolver records it in `provider_errors` and asks again on the next call. A
+  failure returned as `[]` is cached as "no match".
 - `list_variants(external_ids, signals) -> List[ProviderEntity]`: return
   release/cut/edition entities when `signals.include_variants=True`. Default
   `[]`.
