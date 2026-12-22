@@ -290,7 +290,7 @@ Everything a provider emits that doesn't have a typed slot lands in
 | Key | Platform |
 |---|---|
 | `youtube_music_playlist_id` | YouTube Music album playlist id |
-| `youtube_content_type` | Classifier hint from tutubo |
+| `youtube_content_type` | tutubo search facet of the video (`movie`, `documentary`, `podcast`, …) |
 
 #### ISBN normalisation
 

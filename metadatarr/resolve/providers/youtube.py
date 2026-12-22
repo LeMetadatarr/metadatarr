@@ -24,8 +24,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from tutubo import classify_video_dict, search_yt
-from tutubo.content_type import ContentType
+from tutubo import Category, classify_video, search_yt
 
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
@@ -35,7 +34,7 @@ from mediavocab.models.signals import Signals
 
 LOG = logging.getLogger("metadatarr.resolve.providers.youtube")
 
-_MUSIC_CONTENT_TYPES = {ContentType.MUSIC_AUDIO, ContentType.MUSIC_VIDEO, ContentType.CONCERT}
+_MUSIC_CATEGORIES = {Category.MUSIC_AUDIO, Category.MUSIC_VIDEO, Category.CONCERT}
 
 
 class YouTubeProvider(MetadataProvider):
@@ -57,30 +56,25 @@ class YouTubeProvider(MetadataProvider):
             return None
 
         try:
-            results = list(search_yt(signals.title, as_dict=True, max_res=3))
+            # Search also yields channels and suggestions; take the first video.
+            results = search_yt(signals.title, as_dict=True, max_res=3)
+            top = next((r for r in results if "videoId" in r), None)
         except Exception as exc:
             LOG.warning("youtube search failed: %s", exc)
             return None
 
-        if not results:
+        if top is None:
             return None
-        top = results[0]
 
-        title = top.get("title") or signals.title
-        video_id = top.get("videoId") or top.get("video_id")
-        channel_name = top.get("channel") or top.get("uploader") or top.get("author")
-        channel_id = top.get("channelId") or top.get("channel_id")
-
-        runtime = top.get("length")
-        try:
-            runtime = float(runtime) if runtime is not None else None
-        except (TypeError, ValueError):
-            runtime = None
-
-        ctype = classify_video_dict(top)
+        title = top["title"] or signals.title
+        video_id = top["videoId"]
+        channel_name = top["author"]
+        channel_id = top["channelId"]
+        runtime = float(top["length"]) or None  # 0 for a live stream
+        category = top["content_type"]
 
         # Skip music content — let youtube_music provider handle it.
-        if ctype in _MUSIC_CONTENT_TYPES and signals.medium != MediaType.MUSIC_VIDEO:
+        if category in _MUSIC_CATEGORIES and signals.medium != MediaType.MUSIC_VIDEO:
             return None
 
         extra = {}
@@ -88,7 +82,7 @@ class YouTubeProvider(MetadataProvider):
             extra["youtube_video_id"] = str(video_id)
         if channel_id:
             extra["youtube_channel_id"] = str(channel_id)
-        extra["youtube_content_type"] = ctype.value
+        extra["youtube_content_type"] = category.value
 
         relations: dict = {}
         if channel_name:
@@ -101,12 +95,11 @@ class YouTubeProvider(MetadataProvider):
                 external_ids=ExternalIds(extra=channel_extra),
             )]
 
-        # Derive MediaType from ContentType so the signal is populated rather than absent.
-        inferred_medium_str = ctype.to_medium()
-        try:
-            inferred_medium = MediaType(inferred_medium_str)
-        except ValueError:
-            inferred_medium = MediaType.GENERIC
+        medium = classify_video(
+            title, description=top["description"], length=top["length"],
+            is_live=top["is_live"], is_upcoming=top["is_upcoming"],
+            is_official_artist=top["is_official_artist"],
+        ).media_type or MediaType.GENERIC
 
         return ProviderMatch(
             provider=self.name,
@@ -114,7 +107,7 @@ class YouTubeProvider(MetadataProvider):
             signals=Signals(
                 title=title,
                 runtime=runtime,
-                medium=inferred_medium,
+                medium=medium,
             ),
             external_ids=ExternalIds(extra=extra),
             relations=relations,

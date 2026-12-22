@@ -12,6 +12,7 @@ manager the fan-out uses to log, record, and suppress those failures uniformly.
 """
 from __future__ import annotations
 
+import importlib.util
 import logging
 from contextlib import AbstractContextManager
 from typing import List, Optional
@@ -21,6 +22,14 @@ from pydantic import BaseModel
 LOG = logging.getLogger("metadatarr.resolve")
 
 _MAX_MESSAGE = 500
+
+
+def log_unavailable(provider: str, exc: ImportError) -> None:
+    """Log why ``provider`` does not load: DEBUG when its package is not
+    installed, WARNING when an installed package fails to import."""
+    missing = exc.name.split(".")[0] if isinstance(exc, ModuleNotFoundError) and exc.name else None
+    level = logging.DEBUG if missing and importlib.util.find_spec(missing) is None else logging.WARNING
+    LOG.log(level, "provider %s unavailable: %s", provider, exc)
 
 
 class ProviderError(BaseModel):

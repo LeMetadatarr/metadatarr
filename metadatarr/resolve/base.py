@@ -23,7 +23,7 @@ from typing import Any, Callable, ClassVar, Dict, FrozenSet, List, Optional, Set
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
-from metadatarr.resolve._errors import LOG, ProviderError, trap
+from metadatarr.resolve._errors import LOG, ProviderError, log_unavailable, trap
 from metadatarr.resolve.entities import (
     EntityRole,
     ProviderEntity,
@@ -290,8 +290,8 @@ class ScraperBackedProvider(MetadataProvider):
         try:
             self._client = type(self).client_factory()
             self._available = True
-        except ImportError:
-            pass
+        except ImportError as exc:
+            log_unavailable(self.name, exc)
         except Exception as exc:
             LOG.warning("%s client init failed: %s", self.name, exc)
 

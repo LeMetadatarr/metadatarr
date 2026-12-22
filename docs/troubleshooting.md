@@ -22,6 +22,12 @@ usually upstream schema drift. See
 field reference. The same failures are logged under the `metadatarr.resolve`
 logger.
 
+## "A provider is not in the list"
+
+A provider whose package is installed but fails to import logs a `WARNING`
+on the `metadatarr.resolve` logger that names the provider and the reason. A
+package that is not installed is normal and is logged at `DEBUG`.
+
 ## "I get an empty list / `None` for everything"
 
 metadatarr [swallows all errors](getting-started.md#failure-modes) by design, so an
