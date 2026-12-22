@@ -59,3 +59,15 @@ def test_python_classifiers_match_ci_matrix():
          if c.startswith(prefix) and c[len(prefix):].count(".") == 1),
         key=_key)
     assert declared == sorted(_ci_versions(), key=_key)
+
+
+def test_no_dependency_is_a_direct_url():
+    """PyPI refuses an upload that names a dependency by URL or path."""
+    groups = {
+        "build-system": PYPROJECT["build-system"]["requires"],
+        "dependencies": PROJECT["dependencies"],
+        **PROJECT["optional-dependencies"],
+    }
+    direct = [f"{group}: {req}" for group, reqs in groups.items()
+              for req in reqs if "@" in req.split(";")[0]]
+    assert direct == []
