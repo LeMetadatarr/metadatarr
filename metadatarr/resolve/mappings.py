@@ -31,7 +31,8 @@ field names in :class:`~mediavocab.models.ExternalIds` or any
 ``apply_mappings(role, external_ids)`` enriches an :class:`ExternalIds`
 instance with any mapping entries that share at least one identifier with it.
 Call this after consolidating provider matches to merge cross-platform IDs
-the providers themselves could never link.
+the providers themselves could never link. ``apply_all_mappings(external_ids)``
+does it for every role at once.
 """
 from __future__ import annotations
 
@@ -150,6 +151,17 @@ class MappingEntry:
 # Mapping store
 # ---------------------------------------------------------------------------
 
+def _probe(external_ids: ExternalIds) -> Dict[str, str]:
+    """Flat ``{key: value}`` dict of the identifiers to look up in the index."""
+    probe: Dict[str, str] = {}
+    for fname in _FIRST_CLASS:
+        val = getattr(external_ids, fname, None)
+        if val is not None:
+            probe[fname] = str(val)
+    probe.update((k, v) for k, v in external_ids.extra.items() if isinstance(v, str))
+    return probe
+
+
 class MappingStore:
     """In-memory index of mapping entries."""
 
@@ -201,19 +213,27 @@ class MappingStore:
         callers ingest a mix of hand-curated (``score=1.0``) and
         auto-generated (probabilistic) entries.
         """
-        # Build a flat dict of all identifiers to search against the index.
-        probe: Dict[str, str] = {}
-        for fname in _FIRST_CLASS:
-            val = getattr(external_ids, fname, None)
-            if val is not None:
-                probe[fname] = str(val)
-        probe.update((k, v) for k, v in external_ids.extra.items() if isinstance(v, str))
-
-        entry = self.lookup(role, probe)
+        entry = self.lookup(role, _probe(external_ids))
         if entry is None or entry.score < min_score:
             return external_ids
         # Merge: mapping provides the base, actual result takes precedence.
         return entry.to_external_ids().merge(external_ids)
+
+    def apply_all(self, external_ids: ExternalIds) -> ExternalIds:
+        """Enrich ``external_ids`` for every role, in :class:`EntityRole` order.
+
+        Gives the same result as calling :meth:`apply` once per role. An
+        identifier that one role's entry adds can match an entry of a later
+        role. Reading the identifiers costs more than the index lookups, so
+        they are read again only after an entry matched.
+        """
+        probe = _probe(external_ids)
+        for role in EntityRole:
+            entry = self.lookup(role, probe)
+            if entry is not None:
+                external_ids = entry.to_external_ids().merge(external_ids)
+                probe = _probe(external_ids)
+        return external_ids
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -332,6 +352,14 @@ def apply_mappings(role: EntityRole, external_ids: ExternalIds) -> ExternalIds:
     Shorthand for ``get_store().apply(role, external_ids)``.
     """
     return get_store().apply(role, external_ids)
+
+
+def apply_all_mappings(external_ids: ExternalIds) -> ExternalIds:
+    """Enrich ``external_ids`` from the global mapping store for every role.
+
+    Shorthand for ``get_store().apply_all(external_ids)``.
+    """
+    return get_store().apply_all(external_ids)
 
 
 def add_mapping(role: EntityRole, identifiers: Dict[str, str],

@@ -81,6 +81,8 @@ def main() -> None:
     print(f"{args.matches} matches, {len(EntityRole)} roles, best of {args.repeat} runs, CPU ms")
     steps = [
         ("mapping step, one call per role", per_role),
+        ("mapping step, apply_all_mappings",
+         lambda: [mappings.apply_all_mappings(m.external_ids) for m in matches]),
         ("consolidate", lambda: consolidate(matches, local)),
     ]
     for count in (0, args.mappings):
