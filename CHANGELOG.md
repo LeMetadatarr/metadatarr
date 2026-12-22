@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.26.2a5](https://github.com/LeMetadatarr/metadatarr/tree/0.26.2a5) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.2a4...0.26.2a5)
+
+**Merged pull requests:**
+
+- refactor: add ScraperBackedProvider base [\#118](https://github.com/LeMetadatarr/metadatarr/pull/118) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.26.2a4](https://github.com/LeMetadatarr/metadatarr/tree/0.26.2a4) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.2a3...0.26.2a4)
+
+**Merged pull requests:**
+
+- perf: read the identifiers once for all roles when applying mappings [\#124](https://github.com/LeMetadatarr/metadatarr/pull/124) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.26.2a3](https://github.com/LeMetadatarr/metadatarr/tree/0.26.2a3) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.2a2...0.26.2a3)
@@ -543,10 +559,6 @@
 ## [0.5.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.5.0a2) (2026-06-27)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.5.0a1...0.5.0a2)
-
-**Merged pull requests:**
-
-- test: per-provider smoke contract + standardized provider error handling [\#21](https://github.com/LeMetadatarr/metadatarr/pull/21) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.5.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.5.0a1) (2026-06-27)
 
