@@ -14,6 +14,7 @@ from typing import Optional
 from unittest import mock
 
 import pytest
+import requests
 
 fastapi = pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
@@ -74,6 +75,7 @@ def _clean_env(monkeypatch, tmp_path):
                 "METADATARR_MAX_UPLOAD_BYTES", "METADATARR_HTTP_CACHE",
                 "METADATARR_HTTP_CACHE_TTL"):
         monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(resolve_base, "_REGISTRY", {})  # stub providers only
     from metadatarr.resolve._cache import cache
     cache().clear()
     yield
@@ -582,6 +584,21 @@ def test_get_resolve_rejects_unknown_and_invalid_params():
     assert client.get("/api/v1/resolve?title=x&bogus=1").status_code == 422
     assert client.get("/api/v1/resolve?title=x&medium=nope").status_code == 422
     assert client.get("/api/v1/resolve?title=x&max_workers=0").status_code == 422
+
+
+def test_outage_of_a_builtin_provider_is_not_cacheable(monkeypatch):
+    from metadatarr.resolve.providers import wikidata
+
+    def down(*args, **kwargs):
+        raise requests.ConnectionError("upstream is down")
+
+    monkeypatch.setattr(wikidata._SESSION, "get", down)
+    register(wikidata.WikidataProvider())
+
+    resp = _client().post("/api/v1/resolve", json={"title": f"{PREFIX} down", "medium": "movie"})
+
+    assert [e["provider"] for e in resp.json()["provider_errors"]] == ["wikidata"]
+    assert resp.headers["cache-control"] == "no-cache"
 
 
 def test_degraded_result_is_not_cacheable(provider):
