@@ -890,6 +890,13 @@ records: stable `browseId` values for artists (`UCxxx…`) and albums
 cross-references.  Track-level results carry `youtube_music_video_id`
 (distinct from `youtube_video_id`) to make the conceptual boundary explicit.
 
+An upload is weak evidence (`weak_evidence = True` on the provider). When a
+catalogue match is accepted, `consolidate()` leaves the `youtube` match out, so
+its runtime, kind and ids never veto or change the answer. `youtube` answers
+only when no catalogue match is accepted. A fan-out waits 5 seconds for it
+(`timeout`), not the deadline of the whole round. Its kind is `generic` when
+only the duration suggests one, and a compilation or a trailer is never a film.
+
 ---
 
 ## Writing a custom provider

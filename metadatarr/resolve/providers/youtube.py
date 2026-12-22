@@ -22,6 +22,7 @@ artist / album ``browseId`` entity records.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Optional
 
 from tutubo import Category, classify_video, search_yt
@@ -33,6 +34,11 @@ from mediavocab import MediaType
 from mediavocab.models.signals import Signals
 
 LOG = logging.getLogger("metadatarr.resolve.providers.youtube")
+
+# classify_video gives 0.6 or less to a kind that it guesses from the duration
+# alone or by default, and more to one that the text of the video states.
+_STATED_KIND = 0.65
+_NOT_A_FILM = re.compile(r"\b(compilation|trailer|teaser)\b", re.I)
 
 _MUSIC_CATEGORIES = {Category.MUSIC_AUDIO, Category.MUSIC_VIDEO, Category.CONCERT}
 
@@ -48,6 +54,8 @@ class YouTubeProvider(MetadataProvider):
     media = {MediaType.MOVIE, MediaType.EPISODIC_SERIES, MediaType.PODCAST, MediaType.GENERIC}
     # YouTube hosts both video and audio (podcast) content. Universal modality.
     playback_type: set = set()
+    weak_evidence = True
+    timeout = 5.0
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
@@ -95,11 +103,15 @@ class YouTubeProvider(MetadataProvider):
                 external_ids=ExternalIds(extra=channel_extra),
             )]
 
-        medium = classify_video(
+        kind = classify_video(
             title, description=top["description"], length=top["length"],
             is_live=top["is_live"], is_upcoming=top["is_upcoming"],
             is_official_artist=top["is_official_artist"],
-        ).media_type or MediaType.GENERIC
+        )
+        medium = kind.media_type if kind.confidence >= _STATED_KIND else None
+        if medium in (MediaType.MOVIE, MediaType.SHORT_FILM) and _NOT_A_FILM.search(title):
+            medium = None
+        medium = medium or MediaType.GENERIC
 
         return ProviderMatch(
             provider=self.name,
