@@ -31,7 +31,7 @@ from metadatarr.resolve.entities import (
     allocate_entity_id,
 )
 from mediavocab.models import ExternalIds
-from metadatarr.resolve.mappings import apply_mappings
+from metadatarr.resolve.mappings import apply_all_mappings
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, SignalConflict, compare_signals as compare, merge_signals as merged
 
@@ -409,10 +409,7 @@ def consolidate(matches: List[ProviderMatch], local: Signals) -> ResolveResult:
             ))
             continue
         consolidated = merged(consolidated, m.signals)
-        enriched = m.external_ids
-        for role in EntityRole:
-            enriched = apply_mappings(role, enriched)
-        external = external.merge(enriched)
+        external = external.merge(apply_all_mappings(m.external_ids))
         accepted.append(m)
         if anchor_provider is None:
             anchor_provider = m.provider
@@ -789,9 +786,8 @@ def enrich(external_ids: ExternalIds, *,
     :meth:`ExternalIds.merge`, which is first-writer-wins — so the input's
     own IDs are preserved and providers only fill in missing slots.
 
-    When ``apply_maps`` is true (the default), :func:`apply_mappings` is
-    run for every :class:`EntityKind` after merging. Today mappings only
-    fire during :func:`consolidate`; this lets ID-only callers benefit too.
+    When ``apply_maps`` is true (the default), :func:`apply_all_mappings`
+    runs after merging, as it does in :func:`consolidate`.
 
     Use cases:
 
@@ -823,6 +819,5 @@ def enrich(external_ids: ExternalIds, *,
             out = out.merge(extra)
 
     if apply_maps:
-        for role in EntityRole:
-            out = apply_mappings(role, out)
+        out = apply_all_mappings(out)
     return out

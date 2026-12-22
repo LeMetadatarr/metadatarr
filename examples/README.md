@@ -41,6 +41,7 @@ python examples/fanedit_discovery.py   # needs network access
 | `resolve_movie.py`              | Yes | Cross-source resolve walkthrough for a movie |
 | `resolve_artist_merge.py`       | Yes | Per-provider attribution for music across several bands |
 | `resolve_mapping_demo.py`       | Yes | Cross-platform track resolution from a single artist mapping |
+| `bench_mappings.py`             | No  | Time the identity-mapping step of `consolidate()` on synthetic data |
 | `cross_provider_search.py`      | Yes | `search()` fan-out — ranked candidate union across every active provider |
 
 ---
