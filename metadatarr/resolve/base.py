@@ -269,7 +269,7 @@ class ScraperBackedProvider(MetadataProvider):
     """Base for providers wrapping an optional third-party client.
 
     Subclasses set `client_factory` and implement `_lookup(signals)`;
-    the base owns availability guarding and the import trap.
+    the base owns availability guarding, the import trap and the medium check.
     """
 
     client_factory: ClassVar[Optional[Callable[[], Any]]] = None
@@ -293,10 +293,14 @@ class ScraperBackedProvider(MetadataProvider):
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not self._available:
             return None
+        # Consumers call lookup() directly, without the matches() routing.
+        if self.media and signals.medium and signals.medium not in self.media:
+            return None
         return self._lookup(signals)
 
+    @abstractmethod
     def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
-        raise NotImplementedError
+        """Query the client; called only when available and the medium fits."""
 
 
 _REGISTRY: Dict[str, MetadataProvider] = {}

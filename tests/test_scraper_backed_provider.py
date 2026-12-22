@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+import pytest
 from mediavocab.models.signals import Signals
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, ScraperBackedProvider
 
@@ -111,6 +112,14 @@ def test_client_injection_still_works() -> None:
     assert provider.lookup_calls == 1
     assert match is not None
     assert match.signals.title == "injected"
+
+
+def test_subclass_without_lookup_impl_cannot_be_instantiated() -> None:
+    class _Incomplete(ScraperBackedProvider):
+        name = "test_incomplete"
+
+    with pytest.raises(TypeError):
+        _Incomplete()
 
 
 def test_manual_provider_defaults_to_available() -> None:

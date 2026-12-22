@@ -42,6 +42,8 @@ class AudioDBProvider(MetadataProvider):
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None
+        if signals.medium and signals.medium != MediaType.MUSIC:
+            return None
 
         artist_query = signals.artist or ""
         try:

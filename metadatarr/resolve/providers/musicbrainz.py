@@ -28,6 +28,8 @@ class MusicBrainzProvider(MetadataProvider):
     def _search(self, signals: Signals) -> List[dict]:
         if not (signals.title and signals.artist):
             return []
+        if signals.medium and signals.medium != MediaType.MUSIC:
+            return []
         params = {
             "query": f'recording:"{signals.title}" AND artist:"{signals.artist}"',
             "fmt": "json",

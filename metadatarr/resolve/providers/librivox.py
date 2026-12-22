@@ -48,6 +48,8 @@ class LibriVoxProvider(MetadataProvider):
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None
+        if signals.medium and signals.medium != MediaType.AUDIOBOOK:
+            return None
 
         # The LibriVox API returns HTTP 500 when ``title=^X`` and
         # ``author=Y`` are passed together. Try title-only first; only

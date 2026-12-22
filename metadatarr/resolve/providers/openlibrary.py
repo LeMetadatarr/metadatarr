@@ -38,6 +38,8 @@ class OpenLibraryProvider(MetadataProvider):
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None
+        if signals.medium and signals.medium != MediaType.BOOK:
+            return None
 
         try:
             results = self._client.search(signals.title)

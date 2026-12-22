@@ -4,8 +4,8 @@ A provider that wraps an optional third-party client subclasses
 ``ScraperBackedProvider``: set ``client_factory``, implement ``_lookup``,
 declare your three routing axes (``media``, ``playback_type``,
 ``genre_filter``), and call ``register()``. The base class owns the import
-guard, ``is_available`` and the availability check, so you write only the
-lookup itself. The resolver picks the provider up on the next call.
+guard, ``is_available``, the availability check and the medium check, so you
+write only the lookup itself. The resolver picks the provider up on the next call.
 
 The appendix at the bottom shows the fully manual form (raw
 ``MetadataProvider``), which stays supported for providers without an
@@ -86,7 +86,7 @@ class _ManualCatalogue(MetadataProvider):
     """Appendix — the fully manual form, for providers with no optional client.
 
     Same routing axes and never-raise contract. You own ``is_available`` and
-    the availability guard inside ``lookup`` yourself.
+    the availability and medium checks inside ``lookup`` yourself.
     """
 
     name: ClassVar[str] = "manual_catalogue"
@@ -101,6 +101,8 @@ class _ManualCatalogue(MetadataProvider):
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title or not self.is_available():
+            return None
+        if signals.medium and signals.medium not in self.media:
             return None
         hit = self._client.search(signals.title)
         if hit is None:

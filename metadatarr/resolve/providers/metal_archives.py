@@ -45,6 +45,8 @@ class MetalArchivesProvider(ScraperBackedProvider):
     def _search(self, signals: Signals) -> List:
         if not (self._available and signals.title and signals.artist):
             return []
+        if signals.medium and signals.medium != MediaType.MUSIC:
+            return []
         try:
             return list(self._client.search_songs(
                 song_title=signals.title, band_name=signals.artist,

@@ -15,8 +15,8 @@ and [`examples/variant_custom_provider.py`](../examples/variant_custom_provider.
 Subclass `MetadataProvider`, fill in the class attributes, implement
 `lookup()`, then `register()` an instance. A provider that wraps an optional
 third-party client subclasses `ScraperBackedProvider` instead: the base owns
-the import guard, `is_available()` and the availability check, and you
-implement only `_lookup()`. See
+the import guard, `is_available()`, the availability check and the medium
+check, and you implement only `_lookup()`. See
 [Optional-client providers](#optional-client-providers-scraperbackedprovider).
 
 ```python
@@ -39,6 +39,8 @@ class MyCatalogueProvider(MetadataProvider):
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
+            return None
+        if signals.medium and signals.medium not in self.media:
             return None
         try:
             hit = _search_upstream(signals.title)        # your HTTP call
@@ -66,12 +68,12 @@ register(MyCatalogueProvider())
 
 A provider that wraps an optional third-party client subclasses
 `ScraperBackedProvider` (in `metadatarr.resolve.base`) instead of
-`MetadataProvider`. The base owns the optional-import guard, `is_available()`
-and the availability check in `lookup()`. You set `client_factory` and
+`MetadataProvider`. The base owns the optional-import guard, `is_available()`,
+and the availability and medium checks in `lookup()`. You set `client_factory` and
 implement `_lookup()`:
 
 ```python
-from metadatarr.resolve.base import ScraperBackedProvider
+from metadatarr.resolve import ScraperBackedProvider
 
 
 class MyCatalogueProvider(ScraperBackedProvider):
@@ -97,6 +99,8 @@ class MyCatalogueProvider(ScraperBackedProvider):
   marks it unavailable.
 - The base `lookup()` returns `None` without calling `_lookup()` when the
   provider is unavailable, so `_lookup()` uses `self._client` directly.
+- The base `lookup()` also returns `None` when `signals.medium` is set and is
+  not in `media`. An empty `media` accepts every medium.
 - Tests inject fakes as before: set `provider._client` and
   `provider._available` directly. Both are plain attributes.
 - A provider that needs extra init state overrides `__init__` and calls
@@ -143,9 +147,10 @@ class owns it (see
 
 This is the error contract: the whole resolver is silent-failure by design:
 
-- Return `None` when you have nothing (no title, no match). Routing
-  (`matches()`) already filters by medium, playback type and genre before
-  `lookup()` runs, so do not re-check them here.
+- Return `None` when you have nothing (no title, no match).
+- Return `None` for a medium that you do not serve. The resolver filters with
+  `matches()`, but other consumers call `lookup()` directly.
+  `ScraperBackedProvider` does this check for its subclasses.
 - **Swallow, log, return `None`** on any error. Catch `requests.RequestException`
   with a `LOG.warning(... query=...)`, catch unexpected `Exception` with a final
   `LOG.exception(...)`, return `None` either way.
