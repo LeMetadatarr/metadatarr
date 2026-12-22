@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.5a1](https://github.com/LeMetadatarr/metadatarr/tree/0.26.5a1) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.4a1...0.26.5a1)
+
+**Merged pull requests:**
+
+- fix: record a second entity name as an alias instead of raising [\#130](https://github.com/LeMetadatarr/metadatarr/pull/130) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.26.4a1](https://github.com/LeMetadatarr/metadatarr/tree/0.26.4a1) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.3a1...0.26.4a1)
@@ -559,10 +567,6 @@
 ## [0.5.1a2](https://github.com/LeMetadatarr/metadatarr/tree/0.5.1a2) (2026-06-27)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.5.1a1...0.5.1a2)
-
-**Merged pull requests:**
-
-- docs: timeless documentation cleanup [\#25](https://github.com/LeMetadatarr/metadatarr/pull/25) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.5.1a1](https://github.com/LeMetadatarr/metadatarr/tree/0.5.1a1) (2026-06-27)
 
