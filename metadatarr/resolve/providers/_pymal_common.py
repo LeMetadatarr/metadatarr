@@ -9,7 +9,6 @@ conversion logic shared by ``pymal_anime.py``, ``pymal_manga.py``,
 from __future__ import annotations
 
 import logging
-from typing import Optional
 
 from mediavocab import MediaType
 from mediavocab.models import ExternalIds
@@ -20,18 +19,10 @@ from metadatarr.resolve.entities import EntityRole, ProviderEntity
 
 LOG = logging.getLogger("metadatarr.resolve.providers.pymal")
 
-_AVAILABLE: Optional[bool] = None
-
-
-def _check_available() -> bool:
-    global _AVAILABLE
-    if _AVAILABLE is None:
-        try:
-            import pymal as _  # noqa: F401
-            _AVAILABLE = True
-        except ImportError:
-            _AVAILABLE = False
-    return _AVAILABLE
+def _pymal_client_factory():
+    """Import the optional scraper client inside the factory call."""
+    import pymal
+    return pymal
 
 
 # ---------------------------------------------------------------------------

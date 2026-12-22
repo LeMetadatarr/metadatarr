@@ -5,17 +5,15 @@ from typing import Optional
 
 from mediavocab.models import ExternalIds
 from mediavocab.models.signals import Signals
-from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
-from metadatarr.resolve.providers._pymal_common import LOG, _check_available
+from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
+from metadatarr.resolve.providers._pymal_common import LOG, _pymal_client_factory
 
 
-class PymalCharacterProvider(MetadataProvider):
+class PymalCharacterProvider(ScraperBackedProvider):
     name = "pymal_character"
+    client_factory = staticmethod(_pymal_client_factory)
 
-    def is_available(self) -> bool:
-        return _check_available()
-
-    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+    def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         return None
 
     def enrich(self, external_ids: ExternalIds) -> Optional[ExternalIds]:
