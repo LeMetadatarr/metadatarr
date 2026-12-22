@@ -13,10 +13,7 @@ Open `http://localhost:8000/` for the WebUI — see [`docs/webui.md`](webui.md) 
 tour of the pages.
 
 The image installs from source (`pip install ".[server]"` against the repo
-checkout), and a few first-party dependencies are still pinned to
-`git+https://...@dev` refs until they're published to PyPI. That's why the
-Dockerfile installs `git` at build time (see `deploy/Dockerfile`) — it's a
-build-time-only dependency, not something the running container needs.
+checkout). Every dependency comes from PyPI.
 
 ## Environment variables
 

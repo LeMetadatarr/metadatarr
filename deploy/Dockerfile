@@ -4,10 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
-# `git` is required at install time: several dependencies are pinned to
-# `git+https://...@dev` refs until they are published to PyPI.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates curl git \
+        ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
