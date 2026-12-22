@@ -353,7 +353,11 @@ match.variants = [ProviderEntity(role=EntityRole.OTHER, name="...", ...)]
 
 `ProviderEntity.kind` is auto-derived from `role.to_mediavocab_kind()` when omitted: `ARTIST` → `EntityKind.GROUP`, `DIRECTOR` → `EntityKind.PERSON`,
 `LABEL` → `EntityKind.ORGANISATION`, etc. Pass `kind` explicitly to override.
-`ProviderEntity`: `metadatarr/resolve/entities.py:281`
+`ProviderEntity`: `metadatarr/resolve/entities.py`
+
+Accepted matches that give the same entity become one `ProviderEntity` in
+`result.relations`. It keeps the name from the match with the highest
+confidence and lists every other name in `aliases`.
 
 Release variants (specific releases / cuts of a work: individual MusicBrainz
 releases within a release-group, or fanedit.org entries) are emitted on

@@ -335,8 +335,6 @@ def test_resolve_does_not_change_the_cached_entities(monkeypatch):
     assert cached.attributes == {"first": "yes"}
 
 
-@pytest.mark.xfail(strict=True, raises=AttributeError,
-                   reason="ProviderEntity has no merge_alias()")
 def test_one_entity_under_two_names_does_not_raise(monkeypatch):
     def match(name: str) -> ProviderMatch:
         found = _match(name)
