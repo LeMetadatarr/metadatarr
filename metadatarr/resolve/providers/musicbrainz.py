@@ -35,14 +35,10 @@ class MusicBrainzProvider(MetadataProvider):
             "fmt": "json",
             "limit": 5,
         }
-        try:
-            resp = _SESSION.get(f"{_BASE}/recording", params=params,
-                                headers={"User-Agent": _UA}, timeout=20)
-            resp.raise_for_status()
-            return resp.json().get("recordings") or []
-        except requests.RequestException as e:
-            LOG.warning("MusicBrainz lookup failed: %s", e)
-            return []
+        resp = _SESSION.get(f"{_BASE}/recording", params=params,
+                            headers={"User-Agent": _UA}, timeout=20)
+        resp.raise_for_status()
+        return resp.json().get("recordings") or []
 
     def _build_match(self, rec: dict, signals: Signals) -> ProviderMatch:
         confidence = float(rec.get("score", 0)) / 100.0
@@ -99,7 +95,11 @@ class MusicBrainzProvider(MetadataProvider):
         )
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
-        recordings = self._search(signals)
+        try:
+            recordings = self._search(signals)
+        except requests.RequestException as e:
+            LOG.warning("MusicBrainz lookup failed: %s", e)
+            return None
         if not recordings:
             return None
         return self._build_match(recordings[0], signals)

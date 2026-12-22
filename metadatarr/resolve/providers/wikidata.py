@@ -142,6 +142,7 @@ class WikidataProvider(MetadataProvider):
         if not signals.title:
             return []
         client = self._client()
+        client.raise_errors = True
         hits = client.search(signals.title, language=signals.language or "en", limit=5)
         out: List[ProviderMatch] = []
         for hit in hits[:3]:

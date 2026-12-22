@@ -44,7 +44,7 @@ class _StubMovieProvider(MetadataProvider):
 
 @pytest.fixture(scope="module", autouse=True)
 def _register_stub_provider():
-    with patch.dict(_REGISTRY):
+    with patch.dict(_REGISTRY, clear=True):
         register(_StubMovieProvider())
         yield
 
