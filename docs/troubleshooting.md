@@ -15,8 +15,10 @@ for err in result.provider_errors:
     print(err.provider, err.stage, err.error_type, err.message)
 ```
 
-An empty `provider_errors` means every provider ran cleanly and genuinely had no
-match; a populated one points straight at the provider and stage that broke —
+An empty `provider_errors` means every provider that was waited for ran cleanly.
+One exception: when a catalogue match is accepted, `resolve()` does not wait for
+a provider with weak evidence (`youtube`) that is still running or queued, and
+does not list it; an `INFO` line names it. A populated list points straight at the provider and stage that broke —
 usually upstream schema drift. See
 [`provider_errors`](resolve.md#provider-errors--resultprovider_errors) for the
 field reference. The same failures are logged under the `metadatarr.resolve`

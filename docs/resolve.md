@@ -516,7 +516,9 @@ returned. Each swallowed failure is also recorded structurally on
 Inspect it to tell "no match" apart from "the lookup broke" — a populated
 `provider_errors` list is the signal that an upstream response changed shape.
 The list is always present; it is empty when every provider either matched or
-returned nothing cleanly.
+returned nothing cleanly. One exception: a provider with weak evidence that
+`resolve()` did not wait for, because a catalogue match was accepted, is not in
+the list; an `INFO` line names it.
 
 ```python
 from metadatarr.resolve import resolve

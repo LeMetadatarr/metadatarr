@@ -546,7 +546,7 @@ def _run_pool(providers: List["MetadataProvider"],
 
     *enough* takes the results that are in. When it is true and only
     :attr:`MetadataProvider.weak_evidence` providers are still running, they
-    are not waited for and not listed in *sink*.
+    are not waited for and not listed in *sink*; a queued one is cancelled.
 
     The underlying threads for timed-out providers are not force-killed
     (Python threads can't be); the pool is shut down without waiting for them
@@ -576,6 +576,7 @@ def _run_pool(providers: List["MetadataProvider"],
         done, pending, skipped = set(), set(futures), set()
         while pending:  # all providers run at once, from `start`
             if all(futures[f].weak_evidence for f in pending) and settled():
+                skipped = pending  # a timeout that already happened stays listed
                 break
             ends = [start + limits[f] for f in pending if limits[f] is not None]
             left = max(0, min(ends) - time.monotonic()) if ends else None
@@ -584,8 +585,6 @@ def _run_pool(providers: List["MetadataProvider"],
             now = time.monotonic()
             pending = {f for f in pending - finished
                        if limits[f] is None or now < start + limits[f]}
-        if settled():
-            skipped = {f for f in futures if f not in done and futures[f].weak_evidence}
         # Iterate in *provider input order*, not `done`'s set-iteration
         # order — `wait()` returns unordered sets, and consolidate()/
         # candidates() do a stable sort on confidence, so equal-confidence
@@ -608,7 +607,10 @@ def _run_pool(providers: List["MetadataProvider"],
                             error_type=exc.__class__.__name__,
                             message=str(exc)[:500],
                         ))
-            elif fut not in skipped:
+            elif fut in skipped:
+                LOG.info("provider %s not waited for: a catalogue answer is accepted",
+                         provider.name)
+            else:
                 LOG.warning("provider %s exceeded %ss fan-out deadline during %s",
                             provider.name, limits[fut], stage)
                 if sink is not None:
