@@ -47,7 +47,7 @@ class TMDBProvider(MetadataProvider):
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None
-        key = os.environ.get("TMDB_API_KEY", "")
+        key = os.environ.get("TMDB_API_KEY", "").strip()
         if not key:
             return None
 

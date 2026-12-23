@@ -123,7 +123,7 @@ class TMDBSource(CatalogSource):
     method_priority = {"extras": 5}
 
     def _get(self, path: str, timeout: float, **params) -> Optional[dict]:
-        key = os.environ.get("TMDB_API_KEY", "")
+        key = os.environ.get("TMDB_API_KEY", "").strip()
         data = _http.get_json(f"{API}{path}", params={"api_key": key, **params}, timeout=timeout)
         return data if isinstance(data, dict) else None
 

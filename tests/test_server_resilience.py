@@ -275,6 +275,7 @@ def test_adapter_injects_default_timeout_when_omitted():
         captured.update(kwargs)
         resp = MagicMock()
         resp.status_code = 200
+        resp.url = "https://example.invalid/x"
         return resp
 
     request = MagicMock()
@@ -300,6 +301,7 @@ def test_adapter_preserves_explicit_timeout():
         captured.update(kwargs)
         resp = MagicMock()
         resp.status_code = 200
+        resp.url = "https://example.invalid/x"
         return resp
 
     request = MagicMock()
