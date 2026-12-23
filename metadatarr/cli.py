@@ -229,8 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_tag.add_argument("--rename", action="store_true",
                        help="DESTRUCTIVE, opt-in: also rename/organize confidently-"
                             "matched media files (and their .nfo) to a clean "
-                            "'Title (Year) {tmdb-id}' convention, with '- SxxEyy' "
-                            "for an episode. Off by default. "
+                            "'Title (Year) {tmdb-id}' convention. Off by default. "
                             "Combine with --dry-run to preview without moving "
                             "anything. Never renames an unmatched file and never "
                             "overwrites an existing file at the target path.")
