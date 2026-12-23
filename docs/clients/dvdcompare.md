@@ -98,7 +98,8 @@ codec/channel splits, apply your own string parsing.
 
 The `version` field is free text from the site. The `dvdcompare` provider
 (used via the resolve system) maps it to `VariantKind` automatically using
-keyword matching:
+keyword matching. A search hit has no `version`: the provider takes the cut
+from the title of the hit, when the title states one. The keywords are:
 
 | `version` contains | `VariantKind` |
 |---|---|

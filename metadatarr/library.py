@@ -1718,6 +1718,11 @@ def undo_renames(root: str, *, journal_path: Optional[str] = None,
                 remaining.append(record)
                 continue
 
+        if new_nfo is not None and old_nfo is not None and new_nfo.exists():
+            if os.path.lexists(old_nfo) and not (old_nfo.exists() and old_nfo.samefile(new_nfo)):
+                result.details.append(
+                    f"kept: {old_nfo} is occupied, {new_nfo} stays where it is")
+                new_nfo = None
         if dry_run:
             result.reversed += 1
             result.details.append(f"would move: {new_path} -> {old_path}")
@@ -1731,11 +1736,6 @@ def undo_renames(root: str, *, journal_path: Optional[str] = None,
             remaining.append(record)
             continue
 
-        if new_nfo is not None and old_nfo is not None and new_nfo.exists():
-            if os.path.lexists(old_nfo) and not (old_nfo.exists() and old_nfo.samefile(new_nfo)):
-                result.details.append(
-                    f"kept: {old_nfo} is occupied, {new_nfo} stays where it is")
-                new_nfo = None
         if new_nfo is not None and old_nfo is not None and new_nfo.exists():
             nfo_error = _move_atomic(new_nfo, old_nfo)
             if nfo_error is not None:

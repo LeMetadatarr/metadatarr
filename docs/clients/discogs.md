@@ -116,7 +116,7 @@ if release:
 |---|---|---|
 | `id` | `int` | Discogs numeric release ID, use with `get_release` |
 | `title` | `str` | Title as indexed by Discogs |
-| `url` | `Optional[str]` | Relative URI (e.g. `/releases/12345`) |
+| `url` | `Optional[str]` | Address of the page (e.g. `https://www.discogs.com/release/12345-Title`) |
 | `cover_image` | `Optional[str]` | Thumbnail URL |
 
 | Field | Type | Notes |
