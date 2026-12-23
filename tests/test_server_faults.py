@@ -52,8 +52,8 @@ def broken(monkeypatch):
 
 @pytest.mark.parametrize("path, body, stage", [
     ("/api/v1/enrich", {"external_ids": {"imdb": "tt0000001"}}, "enrich"),
-    ("/api/v1/candidates", {"title": "a title nobody has"}, "candidates"),
-    ("/api/v1/candidates", {"title": "a title nobody has", "kind": "movie"}, "candidates")])
+    ("/api/v1/candidates", {"title": "a title nobody has"}, "lookup"),
+    ("/api/v1/candidates", {"title": "a title nobody has", "kind": "movie"}, "lookup")])
 def test_a_provider_failure_is_named_and_the_answer_is_not_cacheable(broken, path, body, stage):
     response = TestClient(create_app(ServerConfig())).post(path, json=body)
     assert response.status_code == 200
