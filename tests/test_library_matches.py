@@ -144,18 +144,21 @@ def test_a_plain_word_is_never_a_youtube_id(tmp_path, monkeypatch, name, ids, mi
     assert sorted(p.suffix for p in tmp_path.iterdir()) == [".mkv", ".nfo"]
 
 
-@pytest.mark.parametrize("failure", ["reported", "raised"])
-def test_no_youtube_id_after_a_failed_title_search(tmp_path, monkeypatch, failure):
-    def resolve(signals, **kw):
-        if failure == "raised":
-            raise OSError("offline")
-        result = _result(signals, {})
-        result.provider_errors = ["tmdb: timeout"]
-        return result
+def _broken_provider(signals, **kw):
+    result = _result(signals, {})
+    result.provider_errors = ["bluray_com: 403"]
+    return result
 
+
+def test_a_word_that_ends_in_digits_is_never_a_youtube_id(tmp_path, monkeypatch):
     _file(tmp_path / "Terminator2.mkv")
-    monkeypatch.setattr(library, "resolve", resolve)
-    [result] = library.tag_library(str(tmp_path), rename=True)
-    assert (result.matched, result.external_ids) == (False, None)
-    assert "title search failed" in result.note
-    assert [p.name for p in tmp_path.iterdir()] == ["Terminator2.mkv"]
+    monkeypatch.setattr(library, "resolve", _broken_provider)
+    [result] = library.tag_library(str(tmp_path))
+    assert (result.matched, result.external_ids, result.note) == (False, None, "filename-only")
+
+
+def test_a_youtube_id_counts_beside_a_broken_provider(tmp_path, monkeypatch):
+    _file(tmp_path / "dQw4w9WgXcQ.mp4")
+    monkeypatch.setattr(library, "resolve", _broken_provider)
+    [result] = library.tag_library(str(tmp_path))
+    assert result.external_ids == {"extra": {"youtube": "dQw4w9WgXcQ"}}

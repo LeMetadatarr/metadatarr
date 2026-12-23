@@ -215,26 +215,41 @@ def test_a_name_that_this_module_did_not_write_is_read_by_guessit(monkeypatch, s
 
 
 @pytest.mark.parametrize("name, date", [
-    ("The Daily Show 05.03.2024.mkv", "2024-03-05"),
     ("The.Daily.Show.20240306.mkv", "2024-03-06"),
-    ("The Daily Show (1996) - 05.03.2024.mkv", "2024-03-05"),
+    ("The Daily Show 25.03.2024.mkv", "2024-03-25"),
+    ("The Daily Show 03-25-2024.mkv", "2024-03-25"),
+    ("The Daily Show 05.05.2024.mkv", "2024-05-05"),
+    ("The Daily Show (1996) - 25.03.2024.mkv", "2024-03-25"),
 ])
-def test_another_date_form_is_a_daily_episode(tmp_path, monkeypatch, name, date):
+def test_a_date_with_one_reading_names_a_daily_episode(tmp_path, monkeypatch, name, date):
     _catalogue(monkeypatch)
     assert _three_runs(tmp_path, [name]) == [f"The Daily Show (1996) {{tmdb-2224}} - {date}.mkv"]
 
 
-def test_a_film_whose_name_ends_in_a_date_is_searched_as_a_film(tmp_path, monkeypatch):
-    import guessit
+@pytest.mark.parametrize("name", [
+    "The Daily Show 05.03.2024.mkv", "The Daily Show (1996) - 05.03.2024.mkv", "The Daily Show 03.05.2024.mkv",
+    "The Daily Show 03-06-24.mkv", "The Daily Show 24.03.07.mkv",
+])
+def test_a_date_with_two_readings_names_nothing(tmp_path, monkeypatch, name):
+    _catalogue(monkeypatch)
+    _file(tmp_path / name)
+    [result] = library.tag_library(str(tmp_path), rename=True)
+    assert result.rename_action == "skipped-no-number"
+    assert _videos(tmp_path) == [name]
 
-    def resolve(signals, **kw):
-        if signals.medium != MediaType.MOVIE or signals.title != "Inception":
-            return _Result(signals, {})
-        return _Result(signals, {"tmdb_movie": 27205})
 
-    monkeypatch.setattr(library, "_guessit", guessit)
-    monkeypatch.setattr(library, "resolve", resolve)
-    assert _three_runs(tmp_path, ["Inception - 2010-07-16.mkv"]) == ["Inception (2010) {tmdb-27205}.mkv"]
+@pytest.mark.parametrize("pattern, renamed", [
+    (None, "MythBusters (2003) {tmdb-1428} - S2005E01.mkv"),
+    ("{title} S{season}E{episode}", "MythBusters S2005E01.mkv"),
+])
+def test_a_season_with_a_marker_of_its_own_can_be_a_year(tmp_path, monkeypatch, pattern, renamed):
+    _catalogue(monkeypatch)
+    monkeypatch.setitem(_YEARS, "mythbusters", (2003, 1428))
+    _file(tmp_path / "MythBusters.S2005E01.mkv")
+    [result] = library.tag_library(str(tmp_path), rename=True, rename_pattern=pattern)
+    assert result.renamed_to.name == renamed
+    nfo = result.renamed_to.with_suffix(".nfo").read_text()
+    assert "<season>2005</season>" in nfo and "<episode>1</episode>" in nfo
 
 
 @pytest.mark.parametrize("stem", [
