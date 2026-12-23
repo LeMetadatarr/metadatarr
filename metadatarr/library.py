@@ -408,6 +408,8 @@ _DATED_NAME_RE = re.compile(r" - (?:19|20)\d\d-\d\d-\d\d$")
 _EPISODES_RE = re.compile(r"[Ss](\d{4}|\d{1,2})((?:[ ._-]?[EeXx]\d{1,3}|-\d{1,3}(?![0-9A-Za-z]))+)")
 _YEAR_FIRST_RE = re.compile(r"(?<!\d)((?:19|20)\d\d)([ ._-]?)(\d\d)\2(\d\d)(?!\d)")
 _YEAR_LAST_RE = re.compile(r"(?<!\d)(\d\d)([ ._-])(\d\d)\2((?:19|20)\d\d)(?!\d)")
+# A double episode as a rename pattern "{season}x{episode}" writes it: 01x02-E03.
+_CROSS_DOUBLE_RE = re.compile(r"(?<!\d)(\d{1,2})x(\d{2,3})((?:-?E\d{2,3})+)(?![0-9A-Za-z])")
 # The name says itself that a number of four digits is a season.
 _SEASON_MARKER_RE = re.compile(r"(?i)s\d{4}[ ._-]?e\d|(?:19|20)\d\dx\d{1,2}(?!\d)")
 
@@ -449,6 +451,9 @@ def _episode_number(path: Path, signals: Signals) -> Optional[str]:
     own = _OWN_NAME_RE.match(path.stem)
     if own and own["number"]:
         return own["number"]
+    cross = _CROSS_DOUBLE_RE.search(path.stem)  # guessit drops the later numbers
+    if cross:
+        return f"S{int(cross[1]):02d}E{cross[2]}{cross[3]}"
     guess: Dict[str, Any] = {}
     if _guessit is not None:
         try:
@@ -726,6 +731,7 @@ class TagResult:
 # which have no reserved iTunes atom.
 _MP4_ATOM_MAP = {"title": "\xa9nam", "artist": "\xa9ART", "date": "\xa9day",
                  "genre": "\xa9gen", "album": "\xa9alb"}
+_ID3_FRAMES = {"title": "TIT2", "artist": "TPE1", "date": "TDRC", "genre": "TCON", "album": "TALB"}
 
 
 def _tags_backup(path: Path) -> Path:
@@ -818,12 +824,22 @@ def _write_music_tags(path: Path, *, fields: Dict[str, str],
         audio.add_tags()
     if backup_tags:
         _backup_tags_sidecar(path, dict(audio))
-    for key, value in fields.items():
-        audio[key] = value
-    if isrc:
-        audio["isrc"] = isrc
-    if mb_recording_id:
-        audio["musicbrainz_trackid"] = mb_recording_id
+    from mutagen import id3
+
+    if isinstance(audio.tags, id3.ID3):  # a .wav holds ID3 frames, which have no easy names
+        for key, value in fields.items():
+            audio.tags.add(getattr(id3, _ID3_FRAMES[key])(encoding=3, text=[value]))
+        if isrc:
+            audio.tags.add(id3.TSRC(encoding=3, text=[isrc]))
+        if mb_recording_id:
+            audio.tags.add(id3.UFID(owner="http://musicbrainz.org", data=mb_recording_id.encode("utf-8")))
+    else:
+        for key, value in fields.items():
+            audio[key] = value
+        if isrc:
+            audio["isrc"] = isrc
+        if mb_recording_id:
+            audio["musicbrainz_trackid"] = mb_recording_id
     audio.save()
 
 
@@ -944,7 +960,7 @@ def build_rename_target(*, signals: Signals, media_kind: str,
     episode = signals.episode
 
     if pattern:
-        if episode is None and number and number.startswith("S"):  # a double episode
+        if number and number.startswith("S") and (episode is None or number.count("E") > 1):  # a double episode
             season_text, episode_text = number[1:].split("E", 1)
         else:
             season_text = f"{season:02d}" if season is not None else ""
@@ -1264,6 +1280,10 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                 note="already tagged (incremental)",
                 rename_action="skipped-exists" if rename else "off",
             )
+
+    if not file.path.exists():  # moved or deleted since the scan
+        return TagResult(path=file.path, matched=False, external_ids=None,
+                         nfo_path=None, action="skipped", note="the file is gone")
 
     try:
         signals = extract_signals(file)
