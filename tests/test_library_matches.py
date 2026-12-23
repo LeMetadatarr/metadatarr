@@ -107,3 +107,37 @@ def test_the_folders_above_the_library_do_not_make_an_extra(tmp_path, folder):
 ])
 def test_more_than_one_cut_gives_no_single_cut(version, kind):
     assert _infer_variant(version) == kind
+
+
+def _song(monkeypatch):
+    """An audio fingerprint that knows each file; returns the files it was asked for."""
+    from metadatarr import identify
+
+    asked = []
+
+    def fake(path, **kw):
+        asked.append(path)
+        return types.SimpleNamespace(matched=True, external_ids=_Ids({"isrc": "XX"}), signals=None,
+                                     album=None, isrc="XX")
+
+    monkeypatch.setattr(identify, "identify_audio", fake)
+    return asked
+
+
+def test_an_audio_file_named_by_a_youtube_id_is_not_fingerprinted(tmp_path, monkeypatch):
+    asked = _song(monkeypatch)
+    _file(tmp_path / "dQw4w9WgXcQ.m4a")
+    monkeypatch.setattr(library, "resolve", lambda signals, **kw: _result(signals, {}))
+    [result] = library.tag_library(str(tmp_path))
+    assert result.external_ids == {"extra": {"youtube": "dQw4w9WgXcQ"}}
+    assert asked == []
+
+
+@pytest.mark.parametrize("name", ["Ratatouille.mkv", "OPPENHEIMER.mkv", "nterstellar.mkv"])
+@pytest.mark.parametrize("ids, minimum", [({}, None), ({"tmdb_movie": 2062}, 0.9)])
+def test_a_plain_word_is_never_a_youtube_id(tmp_path, monkeypatch, name, ids, minimum):
+    _file(tmp_path / name)
+    monkeypatch.setattr(library, "resolve", lambda signals, **kw: _result(signals, ids, confidence=0.7))
+    [result] = library.tag_library(str(tmp_path), min_confidence=minimum, rename=True)
+    assert (result.matched, result.external_ids) == (False, None)
+    assert [p.name for p in tmp_path.iterdir()] == [name]  # no .nfo, so a later run tries again
