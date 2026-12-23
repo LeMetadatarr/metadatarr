@@ -541,6 +541,9 @@ def extract_embedded_ids(name: str, *, is_true_episodic: bool = False) -> Option
     ``The Adam Project (2022) {tmdb-696806}/...mkv``), so callers should
     pass the fully joined string (``str(path)``) to catch both.
 
+    With several tags of one catalogue, the last one wins: that of the file
+    name, after those of the folders.
+
     Only well-delimited ``{...}``/``[...]`` tag forms are matched, to
     avoid false positives on incidental digit runs in a title/year.
     Returns ``None`` when no id tag is found.
@@ -557,17 +560,17 @@ def extract_embedded_ids(name: str, *, is_true_episodic: bool = False) -> Option
     """
     ids: Dict[str, Any] = {}
 
-    m = _TMDB_ID_RE.search(name)
-    if m:
-        ids["tmdb_tv" if is_true_episodic else "tmdb_movie"] = int(m.group(1))
+    found = _TMDB_ID_RE.findall(name)  # the last one is nearest to the file
+    if found:
+        ids["tmdb_tv" if is_true_episodic else "tmdb_movie"] = int(found[-1])
 
-    m = _IMDB_ID_RE.search(name)
-    if m:
-        ids["imdb"] = m.group(1)
+    found = _IMDB_ID_RE.findall(name)  # the last one is nearest to the file
+    if found:
+        ids["imdb"] = found[-1]
 
-    m = _TVDB_ID_RE.search(name)
-    if m:
-        ids["tvdb"] = int(m.group(1))
+    found = _TVDB_ID_RE.findall(name)  # the last one is nearest to the file
+    if found:
+        ids["tvdb"] = int(found[-1])
 
     if not ids:
         return None
@@ -935,18 +938,31 @@ def build_rename_target(*, signals: Signals, media_kind: str,
     episode = signals.episode
 
     if pattern:
+        if episode is None and number and number.startswith("S"):  # a double episode
+            season_text, episode_text = number[1:].split("E", 1)
+        else:
+            season_text = f"{season:02d}" if season is not None else ""
+            episode_text = f"{episode:02d}" if episode is not None else ""
         fields = {
             "title": title,
             "year": year if year is not None else "",
             "id": tmdb_id if tmdb_id is not None else "",
             "artist": artist,
-            "season": f"{season:02d}" if season is not None else "",
-            "episode": f"{episode:02d}" if episode is not None else "",
+            "season": season_text,
+            "episode": episode_text,
         }
         try:
             base = pattern.format(**fields)
-        except (KeyError, IndexError):
+        except (KeyError, IndexError) as exc:
+            LOG.warning("rename pattern %r has the unknown field %s: %r is named by its title",
+                        pattern, exc, title)
             base = title
+        else:
+            empty = [name for name, value in fields.items()
+                     if value == "" and f"{{{name}" in pattern]
+            if empty:
+                LOG.warning("rename pattern: no value for %s in the name of %r",
+                            ", ".join(empty), title)
         base = _sanitize_name_component(base)
         return f"{base}{ext}"
 
@@ -1057,9 +1073,9 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
         return "skipped-unmatched", None
 
     number = None
-    if media_kind == "episodic" and not rename_pattern:
+    if media_kind == "episodic":
         number = _episode_number(path, signals)
-        if number is None:  # a name without it would not say which episode this is
+        if number is None and not rename_pattern:  # a name without it would not say which episode this is
             return "skipped-no-number", None
     target = _plan_rename_target(
         path=path, signals=signals, media_kind=media_kind,
@@ -1739,7 +1755,7 @@ def undo_renames(root: str, *, journal_path: Optional[str] = None,
             remaining.append(record)
             continue
 
-        if old_path.exists():
+        if os.path.lexists(old_path):  # a link without a target counts too
             try:
                 same = old_path.samefile(new_path)
             except OSError:
@@ -1750,6 +1766,11 @@ def undo_renames(root: str, *, journal_path: Optional[str] = None,
                 remaining.append(record)
                 continue
 
+        if new_nfo is not None and old_nfo is not None and new_nfo.exists():
+            if os.path.lexists(old_nfo) and not (old_nfo.exists() and old_nfo.samefile(new_nfo)):
+                result.details.append(
+                    f"kept: {old_nfo} is occupied, {new_nfo} stays where it is")
+                new_nfo = None
         if dry_run:
             result.reversed += 1
             result.details.append(f"would move: {new_path} -> {old_path}")

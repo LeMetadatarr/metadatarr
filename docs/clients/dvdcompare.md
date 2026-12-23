@@ -68,8 +68,8 @@ The resolver provider `dvdcompare` reads `version` and looks for these words.
 A cut wins over `remaster`. The variant stays unset when the text names more
 than one cut, holds `multiple`, or holds no word of the table.
 
-A search result has no `version`, so the resolver provider `dvdcompare` sets no
-`VariantKind`.
+A search result has no `version`, so the resolver provider `dvdcompare` takes
+the cut from the title of the result, when the title states one.
 
 ---
 [← Prev](bluray-com.md) · [Home](../index.md) · [Next →](discogs.md)
