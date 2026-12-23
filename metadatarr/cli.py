@@ -205,7 +205,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_serve = sub.add_parser("serve", help="run the HTTP server (FastAPI) — JSON API + WebUI")
+    p_serve = sub.add_parser("serve", help="run the HTTP server (FastAPI) — JSON API + WebUI",
+                             description="Run the HTTP server. METADATARR_ROOT_PATH names the path under "
+                                         "which a reverse proxy publishes it.")
     p_serve.add_argument("--host", default="127.0.0.1")
     p_serve.add_argument("--port", type=int, default=8000)
     p_serve.set_defaults(func=cmd_serve)
