@@ -1,4 +1,11 @@
 # HTTP transport
+<!-- agent-hint
+covers: the shared session, rate limits and disk cache
+source: metadatarr/transport.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: recipes.md
+-->
 
 Every request this package issues goes through a single shared session built by
 `metadatarr.transport.make_session`. The session mounts one adapter that adds
@@ -10,7 +17,7 @@ two behaviours on top of plain `requests`:
 - **Opt-in disk caching** — GET/HEAD responses with status `200` are stored on
   disk when `METADATARR_HTTP_CACHE` is set, using the standard library only.
 
-```python
+```py
 from metadatarr.transport import make_session
 
 session = make_session()
@@ -38,7 +45,7 @@ Intervals are minimum seconds between requests to a host, keyed by
 
 A caller can register or tighten a host's interval:
 
-```python
+```py
 session = make_session(rate_limits={"api.discogs.com": 2.5})
 ```
 
@@ -69,7 +76,10 @@ transport.info()   # {'enabled', 'path', 'ttl', 'entries', 'size_bytes'}
 transport.clear()  # delete cached response files, return the count removed
 ```
 
-## Out of scope
+## Limits
 
-Asynchronous transport, automatic retries with backoff, and honouring
-`Retry-After` headers are possible extensions to the adapter.
+The adapter is synchronous. It does not try a request again and does not read
+`Retry-After`.
+
+---
+[← Prev](deploy.md) · [Home](index.md) · [Next →](troubleshooting.md)

@@ -1,4 +1,11 @@
 # Looking things up by identifier
+<!-- agent-hint
+covers: lookup, credits and person by external id
+source: metadatarr/catalog/
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: extras-and-variants.md, deploy.md
+-->
 
 The resolver answers "what is this?" from a title. The catalogue routes answer
 "tell me about this id": the details of an item with its children one level
@@ -215,15 +222,15 @@ ids alone, ids that no provider can look up are `501` and ids no catalogue
 knows are `404`.
 
 ```bash
-curl -s -X POST http://localhost:8487/api/v1/resolve \
+curl -s -X POST http://localhost:8000/api/v1/resolve \
   -H 'Content-Type: application/json' \
   -d '{"ids": {"imdb": "tt0133093"}, "kind": "movie"}'
 # → match.item.title "The Matrix", match.confidence 1.0, providers ["skyhook"]
 
-curl -s 'http://localhost:8487/api/v1/lookup?scheme=tvdb&value=81189/1&kind=season'
+curl -s 'http://localhost:8000/api/v1/lookup?scheme=tvdb&value=81189/1&kind=season'
 # → the first season of Breaking Bad with its episodes
 
-curl -s 'http://localhost:8487/api/v1/credits?scheme=anilist&value=1&kind=series'
+curl -s 'http://localhost:8000/api/v1/credits?scheme=anilist&value=1&kind=series'
 # → Cowboy Bebop's characters and voice actors, staff and studios
 ```
 
@@ -243,3 +250,6 @@ print(answer.value.title, [t.title for t in answer.value.children], answer.provi
 
 `catalog.ask` raises `catalog.NotSupported` when no available provider can
 answer and `ValueError` for a malformed question.
+
+---
+[← Prev](resolve.md) · [Home](index.md) · [Next →](extras-and-variants.md)

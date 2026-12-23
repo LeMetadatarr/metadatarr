@@ -1,9 +1,16 @@
 # WebUI
+<!-- agent-hint
+covers: the web interface and how to run it
+source: metadatarr/server/
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: deploy.md
+-->
 
-`metadatarr serve` (requires `pip install "metadatarr[server]"`) starts a
+`metadatarr serve` (it needs the `server` extra) starts a
 FastAPI app with:
 
-- A JSON API under `/api/v1` (see [`docs/deploy.md`](deploy.md#http-api)).
+- A JSON API under `/api/v1` (see [deploy.md](deploy.md#http-api)).
 - A server-rendered, build-free WebUI at `/`.
 
 No JavaScript build step — the UI is Jinja2 templates plus a locally
@@ -15,11 +22,14 @@ No CDN calls, no bundler.
 **pip:**
 
 ```bash
-pip install "metadatarr[server]"
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow "metadatarr[server]"
 metadatarr serve
 ```
 
-Open `http://localhost:8000/`.
+Open `http://localhost:8000/`. The server listens on `127.0.0.1`; for other
+machines, give `--host 0.0.0.0`.
 
 **Docker:**
 
@@ -49,10 +59,9 @@ See [`docs/deploy.md`](deploy.md) for volumes, env vars, and the reverse-proxy n
   ![Mobile resolve form](img/mobile.png)
 
 - **`/ui/providers`** — grid of built-in providers: availability, media
-  types served, genre filters. TMDB, TVDB and Discogs providers are
-  key-gated (`TMDB_API_KEY`, `TVDB_API_KEY`, `DISCOGS_TOKEN`) — the
-  available/unavailable badge reflects whether the key is set in the
-  running process.
+  types served, genre filters. The TMDB and TVDB providers need a key
+  (`TMDB_API_KEY`, `TVDB_API_KEY`), and the badge shows if the running process
+  has it.
 
   ![Providers grid](img/providers.png)
 
@@ -73,10 +82,9 @@ across the LeMetadatarr WebUI family for a consistent look.
 
 ## Environment variables
 
-Same variables as the HTTP API / Docker image — see the table in
-[`docs/deploy.md`](deploy.md#environment-variables). Most providers work
-keyless; `TMDB_API_KEY`, `TVDB_API_KEY`, `DISCOGS_TOKEN` unlock the gated
-ones, reflected live on `/ui/providers`.
+The HTTP API and the Docker image take the same variables: see the
+[table](deploy.md#environment-variables). `DISCOGS_TOKEN` is optional and raises
+the request limit of the Discogs provider.
 
 ## Access control
 
@@ -93,12 +101,9 @@ See [`docs/deploy.md`](deploy.md#access-control).
   embedding `create_app()` yourself; import `UVICORN_OPTIONS` from
   `metadatarr.server.app`, it turns off uvicorn's proxy-header handling), or stop whatever is already listening on 8000.
 
-- **A provider shows "unavailable" on `/ui/providers`.** That is almost
-  always a missing API key, not a bug. TMDB, TVDB, and Discogs are
-  key-gated (`TMDB_API_KEY`, `TVDB_API_KEY`, `DISCOGS_TOKEN`) — every other
-  built-in provider is keyless and should already show "available". Set the
-  matching env var and restart the server; the badge flips live on the next
-  page load, no code change needed.
+- **A provider shows "unavailable" on `/ui/providers`.** `tmdb` and `tvdb` need
+  a key, and the `pymal_*` providers need the `pymal` package. Set the key and
+  restart the server.
 
 - **Running behind a reverse-proxy subpath** (e.g. `example.com/metadatarr/`
   instead of the domain root). The WebUI's static assets and htmx requests
@@ -108,3 +113,6 @@ See [`docs/deploy.md`](deploy.md#access-control).
   ^/metadatarr/(.*) /$1 break; ... }` — rather than a bare `location`/`route`
   that forwards the prefix along. See [`docs/deploy.md`](deploy.md) for the
   full reverse-proxy example.
+
+---
+[← Prev](offline.md) · [Home](index.md) · [Next →](deploy.md)

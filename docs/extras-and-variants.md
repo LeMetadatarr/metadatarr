@@ -1,4 +1,11 @@
 # Extras and variants
+<!-- agent-hint
+covers: the extras and variants routes
+source: metadatarr/catalog/
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: catalog.md
+-->
 
 Two catalogue routes answer what belongs beside a work rather than inside it.
 `GET /api/v1/extras` lists the videos made for an item: trailers, teasers,
@@ -119,10 +126,10 @@ An empty table means the provider answers neither. A client asks these routes
 only when an available provider lists something for them.
 
 ```bash
-curl -s 'http://localhost:8487/api/v1/extras?scheme=imdb&value=tt0133093&kind=movie'
+curl -s 'http://localhost:8000/api/v1/extras?scheme=imdb&value=tt0133093&kind=movie'
 # → the trailers and featurettes of The Matrix
 
-curl -s 'http://localhost:8487/api/v1/variants?scheme=tmdb&value=11&kind=movie&title=Star%20Wars&year=1977'
+curl -s 'http://localhost:8000/api/v1/variants?scheme=tmdb&value=11&kind=movie&title=Star%20Wars&year=1977'
 # → the fan edits of Star Wars listed on fanedit.org
 ```
 
@@ -137,3 +144,6 @@ edits = catalog.ask("variants", "tmdb", "11", "movie", title="Star Wars", year=1
 
 `catalog.ask("variants", …)` needs the title; the HTTP route looks it up when
 it is missing.
+
+---
+[← Prev](catalog.md) · [Home](index.md) · [Next →](offline.md)

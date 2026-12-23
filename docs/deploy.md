@@ -1,4 +1,11 @@
 # Deploying (Docker)
+<!-- agent-hint
+covers: Docker, environment variables, HTTP API, access control
+source: deploy/, metadatarr/server/
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: webui.md, catalog.md
+-->
 
 Homelab-oriented: a single container, open by default, with optional API
 keys and rate limiting for an instance reachable from outside the LAN.
@@ -9,7 +16,7 @@ docker compose up -d --build
 curl http://localhost:8000/healthz
 ```
 
-Open `http://localhost:8000/` for the WebUI — see [`docs/webui.md`](webui.md) for a
+Open `http://localhost:8000/` for the WebUI — see [webui.md](webui.md) for a
 tour of the pages.
 
 The image installs from source (`pip install ".[server]"` against the repo
@@ -17,13 +24,13 @@ checkout). Every dependency comes from PyPI.
 
 ## Environment variables
 
-All optional — every keyless provider works out of the box.
+All are optional. The providers that need no key work without them.
 
 | Variable | Purpose |
 | --- | --- |
 | `TMDB_API_KEY` | enables the TMDB provider; a v3 key or a v4 token (the token goes in the `Authorization` header; a v3 key goes in the query and the debug log shows it as `***`) |
 | `TVDB_API_KEY` | enables the TheTVDB provider |
-| `DISCOGS_TOKEN` | enables the Discogs provider |
+| `DISCOGS_TOKEN` | raises the request limit of the Discogs provider |
 | `METADATARR_HTTP_CACHE` | directory for the on-disk HTTP response cache (default: unset = no cache) |
 | `METADATARR_HTTP_CACHE_TTL` | cache TTL in seconds (default 86400; `0` = no expiry); also the `max-age` the API sends |
 | `METADATARR_API_KEYS` | comma-separated API keys; unset = no authentication |
@@ -139,3 +146,6 @@ proxy's address must not be exempt (an exempt network that contains it
 exempts everyone), and an address-keyed limit is shared by all clients: use
 API keys there. The same holds for Docker's published ports, where the peer is the
 bridge gateway.
+
+---
+[← Prev](webui.md) · [Home](index.md) · [Next →](transport.md)

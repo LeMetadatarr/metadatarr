@@ -12,7 +12,7 @@ into ``ExternalIds.extra``.  ``ExternalIds.streams`` constructs the full
 
 Requirements::
 
-    pip install metadatarr
+    uv pip install --prerelease=allow metadatarr
 
 Run it::
 

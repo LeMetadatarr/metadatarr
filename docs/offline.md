@@ -1,4 +1,11 @@
 # Offline metadata layer
+<!-- agent-hint
+covers: the local SQLite layer built from the LeData datasets
+source: metadatarr/offline/
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: catalog.md, deploy.md
+-->
 
 The offline layer answers lookups from SQLite files on local disk before it asks a live provider. The files are built from the public parquet datasets of the [LeData](https://huggingface.co/LeData) organisation on the Hugging Face Hub. The layer only reads from the Hub; it never uploads anything. It is off unless `METADATARR_OFFLINE_DIR` names a directory, and with it off every route behaves and answers exactly as it does without the layer.
 
@@ -7,7 +14,7 @@ The offline layer answers lookups from SQLite files on local disk before it asks
 Install the parquet reader, point the layer at a directory, and build the sets you want:
 
 ```bash
-pip install "metadatarr[offline]"
+uv pip install --prerelease=allow "metadatarr[offline]"
 export METADATARR_OFFLINE_DIR=/srv/metadatarr/offline
 metadatarr-sync --set tvmaze-shows --set anilist-anime
 ```
@@ -90,3 +97,6 @@ A match in `/api/v1/candidates` and in the `accepted` list of a resolve carries 
 ## Not covered
 
 The datasets `movie_actors`, `movie_directors`, `movie_writers`, `movie_producers`, `movie_composers` and `WikidataMediaEntities` are CSV files of person-to-film links and of bare name strings. They hold no title, year or per-entity record, so no set maps them. Credits, person and extras questions are always answered live.
+
+---
+[← Prev](extras-and-variants.md) · [Home](index.md) · [Next →](webui.md)
