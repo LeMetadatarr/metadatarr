@@ -39,18 +39,17 @@ cd deploy
 docker compose up -d --build
 ```
 
-See [`docs/deploy.md`](deploy.md) for volumes, env vars, and the reverse-proxy note.
+See [deploy.md](deploy.md) for volumes and environment variables.
 
 ## Pages
 
 - **`/` — Resolver Playground.** Fill in the signals you know about a work
   (title, artist, year, medium, season/episode, country, edition) and submit.
   The page fans the query out to every active provider concurrently and shows
-  two things side by side: the **ranked candidates**: every provider's raw
-  vote, with a confidence bar and the external ids/signals it returned, and
-  the **consolidated result**: the merged `external_ids`, plus any
-  conflicts, dropped votes, and provider errors surfaced so disambiguation
-  stays visible instead of hidden behind a single "best guess."
+  two parts, one above the other. First the **consolidated result**: the merged
+  `external_ids`, plus any conflicts, dropped votes and provider errors. Then
+  the **ranked candidates**: the vote of each provider, with a confidence bar
+  and the external ids and signals that it returned.
 
   ![Resolver Playground (dark)](img/resolver-playground.png)
   ![Resolver Playground (light)](img/resolver-playground-light.png)
@@ -59,8 +58,8 @@ See [`docs/deploy.md`](deploy.md) for volumes, env vars, and the reverse-proxy n
 
   ![Mobile resolve form](img/mobile.png)
 
-- **`/ui/providers`**: grid of built-in providers: availability, media
-  types served, genre filters. The TMDB and TVDB providers need a key
+- **`/ui/providers`**: grid of the providers, built-in and plugin:
+  availability, media types served, genre filters. The TMDB and TVDB providers need a key
   (`TMDB_API_KEY`, `TVDB_API_KEY`), and the badge shows if the running process
   has it.
 
@@ -76,8 +75,8 @@ See [`docs/deploy.md`](deploy.md) for volumes, env vars, and the reverse-proxy n
 
 ## Design
 
-Dark-first palette, light via `prefers-color-scheme` (or the sidebar theme
-toggle). Sidebar navigation, health dot polling `/healthz` every 30s. Same
+Dark-first palette, light via `prefers-color-scheme` (or the theme toggle
+in the header). Sidebar navigation, health dot polling `/healthz` every 30s. Same
 component set (`.card`, `.btn`, `.badge`, `.bar`/`.bar-fill`, `.table`) used
 across the LeMetadatarr WebUI family for a consistent look.
 
@@ -106,14 +105,12 @@ See [`docs/deploy.md`](deploy.md#access-control).
   a key, and the `pymal_*` providers need the `pymal` package. Set the key and
   restart the server.
 
-- **Running behind a reverse-proxy subpath** (e.g. `example.com/metadatarr/`
-  instead of the domain root). The WebUI's static assets and htmx requests
-  are all root-relative (`/static/...`, `/ui/...`), so a subpath mount needs
-  the proxy to strip the prefix before forwarding, for example Caddy's
-  `handle_path /metadatarr/*` or nginx's `location /metadatarr/ { rewrite
-  ^/metadatarr/(.*) /$1 break; ... }`, rather than a bare `location`/`route`
-  that forwards the prefix along. See [`docs/deploy.md`](deploy.md) for the
-  full reverse-proxy example.
+- **Running behind a reverse-proxy subpath** (such as
+  `example.com/metadatarr/`). This does not work. The pages use root-relative
+  addresses (`/static/...`, `/ui/...`), which the browser requests at the domain
+  root. Give the server a host name of its own, such as
+  `metadatarr.example.com`. See [Access control](deploy.md#access-control) for
+  API keys behind a proxy.
 
 ---
 [← Prev](offline.md) · [Home](index.md) · [Next →](deploy.md)

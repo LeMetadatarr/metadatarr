@@ -39,13 +39,17 @@ All are optional. The providers that need no key work without them.
 | `METADATARR_RATE_LIMIT_BURST` | requests allowed at once before the limit applies (default: the per-minute rate) |
 | `METADATARR_AUDIO_ROOTS` | directories (separated by `:`) that `/api/v1/identify/audio?path=` may read. Unset = uploads only |
 | `METADATARR_MAX_UPLOAD_BYTES` | largest audio upload or path-read file accepted (default 50 MiB) |
-| `METADATARR_CATALOG_CACHE_TTL` | seconds the lookup, credits and person answers are kept in memory (default 3600). Also their `max-age` |
+| `METADATARR_CATALOG_CACHE_TTL` | seconds the lookup, credits, person, extras and variants answers are kept in memory (default 3600). Also their `max-age` |
 | `METADATARR_CATALOG_CACHE_SIZE` | most answers kept in that cache (default 1000. `0` = no cache) |
-| `METADATARR_CATALOG_TIMEOUT` | seconds each provider gets to answer a lookup, credits or person question (default 10) |
+| `METADATARR_CATALOG_TIMEOUT` | seconds each provider gets to answer a lookup, credits, person, extras or variants question (default 10) |
 | `METADATARR_OFFLINE_DIR` | directory of the SQLite files the [offline layer](offline.md) reads. Unset = layer off |
 | `METADATARR_OFFLINE_MAX_AGE` | seconds after which an offline set counts as stale and live providers are asked (default 2592000. `0` = never) |
 
-A malformed numeric or network setting stops the server at start-up with a message that names the variable. A burst or an upload cap of 0 or below is refused too.
+A malformed `METADATARR_AUTH_EXEMPT`, `METADATARR_RATE_LIMIT`, `METADATARR_RATE_LIMIT_BURST` or `METADATARR_MAX_UPLOAD_BYTES` stops the server at start-up with a message that names the variable. A burst or an upload cap of 0 or below is refused too.
+
+A malformed `METADATARR_HTTP_CACHE_TTL` or `METADATARR_CATALOG_*` value logs a warning, and the default applies. A malformed `METADATARR_OFFLINE_MAX_AGE` makes requests fail.
+
+The [offline layer](offline.md#settings) has more variables.
 
 Set them in `deploy/docker-compose.yml` (commented placeholders are there)
 or via `docker run -e ...`.
@@ -69,6 +73,8 @@ paths.
 
 | Route | Purpose |
 | --- | --- |
+| `GET /api/v1/extras`, `GET /api/v1/variants` | the videos and the fan edits of an item (see [extras-and-variants.md](extras-and-variants.md)) |
+| `GET /api/v1/providers`, `GET /api/v1/stats`, `GET /api/v1/healthz` | the providers and their capabilities, counters, health |
 | `POST /api/v1/resolve` | resolve one `Signals` bag. Also takes `ids` (scheme to value) and `kind`, narrows a title resolve by them, and resolves by ids alone (see [catalog.md](catalog.md#resolving-with-ids)) |
 | `GET /api/v1/lookup?scheme=…&value=…&kind=…` | an item's details with its children one level down |
 | `GET /api/v1/credits?scheme=…&value=…&kind=…` | the people credited on an item, with roles from a fixed vocabulary |
@@ -114,7 +120,7 @@ Lookup responses carry an `ETag` and `Cache-Control: max-age` equal to the
 provider cache TTL (`private` when API keys are on). A result produced while
 a provider failed is sent with `no-cache`. Add `?refresh=1` to skip the
 provider and HTTP caches for one request. The fresh result replaces the
-cached one. The lookup, credits and person routes have their own in-memory
+cached one. `/enrich` and the title search of `/candidates` do not report failures, so their answers always carry `max-age`. The lookup, credits and person routes have their own in-memory
 cache and error codes, described in [catalog.md](catalog.md).
 
 ## Access control

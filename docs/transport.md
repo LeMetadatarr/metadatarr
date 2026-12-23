@@ -37,7 +37,7 @@ are not covered by this transport.
 ## Per-host rate limits
 
 Intervals are minimum seconds between requests to a host, keyed by
-`urlsplit(url).netloc.lower()`. Unlisted hosts are not throttled.
+`urlsplit(url).netloc.lower()`.
 
 | Host | Interval | Source |
 |---|---|---|
@@ -45,14 +45,18 @@ Intervals are minimum seconds between requests to a host, keyed by
 | `api.discogs.com` | 1.0 s | [Discogs API](https://www.discogs.com/developers) (60 requests each minute with a token) |
 | `www.wikidata.org` | 0.5 s | [Wikidata data access](https://www.wikidata.org/wiki/Wikidata:Data_access) (2 requests each second) |
 
-A caller can register or tighten a host's interval:
+Other hosts have no limit, with two exceptions. The catalogue and the `anilist`
+provider set `graphql.anilist.co` to 2 seconds. `DiscogsClient` without a token
+sets `api.discogs.com` to 2.5 seconds for the whole process.
+
+A caller can set the interval of a host:
 
 ```py
 session = make_session(rate_limits={"api.discogs.com": 2.5})
 ```
 
-The limiter is shared across sessions, so a stricter interval registered by one
-caller applies to every session for that host.
+The limiter is shared across sessions. The last value set for a host applies to
+every session, and it can be shorter than the value before it.
 
 ## Disk cache
 

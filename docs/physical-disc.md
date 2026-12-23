@@ -72,13 +72,12 @@ from metadatarr.resolve import resolve
 result = resolve(Signals(title="Blade Runner 2049", medium=MediaType.MOVIE))
 ids = result.external_ids
 print(ids.imdb, ids.bluray_com_id, ids.dvdcompare_id)
-print(ids.extra.get("dvdcompare_version"))
 ```
 
 `bluray_com` and `dvdcompare` answer for films and episodic series. The
 `discogs` provider answers only for `MUSIC`, `MUSIC_VIDEO` and `GENERIC`, so a
 film request never asks it. For `MUSIC_VIDEO`, or a video `source_format`, it
-searches video releases (`Laserdisc` by default). Else it searches `Vinyl`. It
+searches video releases (`Laserdisc` by default). Else it searches the `source_format`, or `Vinyl` when that is empty. It
 adds `discogs_release`, and in `extra` the label, catalogue number and cover.
 
 The base confidence, multiplied by the match quality, is 0.70 for `discogs`,
@@ -86,8 +85,7 @@ The base confidence, multiplied by the match quality, is 0.70 for `discogs`,
 
 ## One cut
 
-`dvdcompare` sets `variant_kind` when the cut text names one cut. See
-[the table](clients/dvdcompare.md#cut-and-variantkind). When you give
+`dvdcompare` sets no `variant_kind`. When you give
 `variant_kind` in the signals, `consolidate()` drops a match with another value.
 A match with no value stays.
 

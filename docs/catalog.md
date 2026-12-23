@@ -143,9 +143,7 @@ a minute, so metadatarr spaces its AniList requests two seconds apart. It reads
 at most 10 pages, and stops once 60% of the provider timeout has passed: with
 the default 10 seconds that is four pages, 100 entries per connection. An
 answer cut there has `truncated: true` and is cached like any other. A later
-page that fails, or that AniList refuses with 429, also ends the paging.
-
-The
+page that fails, or that AniList refuses with 429, also ends the paging. The
 answer keeps the pages read, has `truncated: true`, lists the failure under
 `errors`, and is neither cached nor sent as cacheable. After a 429, no AniList
 request is sent until its Retry-After has passed. A long-running series or a
@@ -161,7 +159,8 @@ release is named under `extra.release`.
 
 ## Errors
 
-A question that no available provider can answer is `501`
+A scheme that implies no kind needs `kind`: without it the answer is `422`
+"kind is required". A question that no available provider can answer is `501`
 `{"error": "not supported", "provider": …, "message": …}`, where `provider`
 is the provider named with `provider=` or `null`. This covers an unknown
 scheme, a kind a provider has no data for, and a provider whose key is not
@@ -173,7 +172,8 @@ provider failed, the answer is `502` `{"error": "upstream failed", …}`. A
 malformed question (an unknown kind, an empty value) is `422`
 `{"error": "invalid request", …}`, and an id its scheme cannot hold (a TMDB,
 TVDB, TVmaze, AniList, MAL, LibriVox or Apple id that is not a positive number
-in range, a season not named `<id>/<number>`) is `422` `{"error": "invalid id",
+in range, a season not named `<id>/<number>`, a malformed IMDb, MusicBrainz or
+Discogs id) is `422` `{"error": "invalid id",
 …}`, sent before any provider is asked.
 
 ## Failure isolation, timeouts and caching

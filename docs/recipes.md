@@ -147,19 +147,19 @@ best = max(discs, key=lambda e: (rank.get(e.hdr or "", 0),
                                  e.video_bitrate_kbps or 0), default=None)
 ```
 
-## One cut of a film
+## The cuts of a film
+
+A search hit has no cut text, so read the film page.
 
 ```py
-from mediavocab import MediaType, Signals, VariantKind
-from metadatarr.resolve import resolve
+from metadatarr.client import DVDCompareClient
 
-result = resolve(Signals(title="Apocalypse Now", medium=MediaType.MOVIE,
-                         variant_kind=VariantKind.DIRECTORS))
-print(result.external_ids.extra.get("dvdcompare_version"))
-print(result.external_ids.extra.get("dvdcompare_version_diff"))
+client = DVDCompareClient()
+for hit in client.search("Apocalypse Now")[:3]:
+    edition = client.get_edition(hit.url)
+    if edition:
+        print(edition.title, edition.version, edition.version_differences)
 ```
-
-See [VariantKind](resolve.md#variantkind) for the rules.
 
 ## Find a VHS or LaserDisc release
 

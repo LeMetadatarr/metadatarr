@@ -58,7 +58,7 @@ A word without a type in the vocabulary, such as TMDB's "Bloopers" or
 | `discogs` (no key) | album by discogs release id | the videos linked to the release, each a `music-video` with its length. Discogs gives them no type and no official flag |
 
 TMDB is asked first for a movie, since it lists every video. Without its key,
-or when it fails, the proxy's trailer answers, and a failed TMDB is listed
+or when it fails, the proxy answers with one trailer, and a failed TMDB is listed
 under `errors`. Without `TMDB_API_KEY`, series and seasons have no provider,
 so a question about them is `501` with a message naming `tmdb` as the
 unavailable provider.
@@ -114,7 +114,7 @@ read. Those fields are present only when the search result carries them.
 A search of fanedit.org that fails is an error of the answer: `502` with the
 failure under `errors`, never an empty list, and it is not cached.
 
-The resolver collects the same fan edits with `include_variants`: `POST
+For a film, the resolver collects the same fan edits with `include_variants`: `POST
 /resolve`, and `POST /api/v1/resolve`, which for an item found by id searches
 under the catalogue's title. A failed search is listed in `provider_errors`
 (and, on the versioned route, in `errors`).
