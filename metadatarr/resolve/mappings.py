@@ -147,12 +147,12 @@ class MappingEntry:
 def _probe(external_ids: ExternalIds) -> Dict[str, str]:
     """Flat ``{key: value}`` dict of the identifiers to look up in the index."""
     probe: Dict[str, str] = {}
-    for fname in _FIRST_CLASS:
+    for fname in sorted(_FIRST_CLASS):  # a set: its order changes between starts
         val = getattr(external_ids, fname, None)
         if val is not None:
             probe[fname] = str(val)
     probe.update((k, v) for k, v in external_ids.extra.items() if isinstance(v, str))
-    return dict(sorted(probe.items()))  # _FIRST_CLASS is a set
+    return probe
 
 
 def _fill(external_ids: ExternalIds, live: Dict[str, str],
