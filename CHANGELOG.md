@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.10a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.10a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.9a2...1.0.10a1)
+
+**Merged pull requests:**
+
+- fix: warn on bad offline settings, report provider failures of enrich and candidates and serve under a root path [\#168](https://github.com/LeMetadatarr/metadatarr/pull/168) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.9a2](https://github.com/LeMetadatarr/metadatarr/tree/1.0.9a2) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.9a1...1.0.9a2)
@@ -360,10 +368,6 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.19.0a2...0.19.1a1)
 
-**Merged pull requests:**
-
-- fix: servarr-proxy uses query year to disambiguate same-title results \(remakes vs originals\) [\#56](https://github.com/LeMetadatarr/metadatarr/pull/56) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.19.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.19.0a2) (2026-09-01)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.19.0a1...0.19.0a2)
@@ -443,10 +447,6 @@
 ## [0.15.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.15.0a2) (2026-08-05)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.15.0a1...0.15.0a2)
-
-**Merged pull requests:**
-
-- fix: servarr-proxy uses query year to disambiguate same-title results \(remakes vs originals\) [\#55](https://github.com/LeMetadatarr/metadatarr/pull/55) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.15.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.15.0a1) (2026-08-05)
 
