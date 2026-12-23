@@ -809,8 +809,8 @@ def build_rename_target(*, signals: Signals, media_kind: str,
     Built-in patterns, keyed by *media_kind* (Radarr/Jellyfin conventions):
 
     - ``movie``:    ``Title (Year) {tmdb-ID}.ext`` — ID omitted if unknown.
-    - ``episodic``: ``Title (Year) {tmdb-ID}.ext``, or ``Title - SxxEyy.ext``
-                    when a season/episode pair is known and no year/id is.
+    - ``episodic``: ``Title (Year) {tmdb-ID} - SxxEyy.ext``, each part
+                    omitted when unknown.
     - ``music``:    ``Artist - Title.ext``.
 
     *pattern*, when given, is a small ``{title}``/``{year}``/``{id}``/
@@ -845,21 +845,11 @@ def build_rename_target(*, signals: Signals, media_kind: str,
         base = f"{artist} - {title}" if artist else title
         return f"{_sanitize_name_component(base)}{ext}"
 
-    if media_kind == "episodic":
-        if year is not None or tmdb_id is not None:
-            year_part = f" ({year})" if year is not None else ""
-            id_part = f" {{tmdb-{tmdb_id}}}" if tmdb_id is not None else ""
-            base = f"{title}{year_part}{id_part}"
-        elif season is not None and episode is not None:
-            base = f"{title} - S{season:02d}E{episode:02d}"
-        else:
-            base = title
-        return f"{_sanitize_name_component(base)}{ext}"
-
-    # movie (default)
     year_part = f" ({year})" if year is not None else ""
     id_part = f" {{tmdb-{tmdb_id}}}" if tmdb_id is not None else ""
     base = f"{title}{year_part}{id_part}"
+    if media_kind == "episodic" and season is not None and episode is not None:
+        base += f" - S{season:02d}E{episode:02d}"
     return f"{_sanitize_name_component(base)}{ext}"
 
 
@@ -875,7 +865,8 @@ def _plan_rename_target(*, path: Path, signals: Signals, media_kind: str,
             f"{_sanitize_name_component(signals.title or 'untitled')}"
             + (f" ({signals.year})" if signals.year is not None else "")
         )
-        return path.parent / folder_name / new_name
+        if path.parent.name != folder_name:  # else it stands there already
+            return path.parent / folder_name / new_name
     return path.parent / new_name
 
 
@@ -923,7 +914,8 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
                   external_ids: Optional[Dict[str, Any]],
                   dry_run: bool, rename_pattern: Optional[str],
                   rename_folder: bool,
-                  journal_path: Optional[Path] = None) -> "tuple[str, Optional[Path]]":
+                  journal_path: Optional[Path] = None,
+                  planned: Optional[Dict[Path, bool]] = None) -> "tuple[str, Optional[Path]]":
     """Compute (and, unless dry_run, perform) the rename for one file.
 
     Returns ``(rename_action, renamed_to)``. Never touches the media file's
@@ -935,6 +927,9 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
     move, if one happened) so it can later be undone — see
     :func:`undo_renames`. Dry-run and skipped/error outcomes are never
     journaled.
+
+    A dry run records in *planned* the names that its moves would take and
+    free, so a later file meets them as in a real run.
     """
     if not matched:
         return "skipped-unmatched", None
@@ -949,16 +944,20 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
     if target == path:
         return ("would-rename" if dry_run else "renamed"), target
 
-    target_exists = False
-    if target.exists():
-        try:
-            target_exists = not target.samefile(path)
-        except OSError:
-            target_exists = True
+    planned = {} if planned is None else planned
+    target_exists = planned.get(target)  # None: no planned move touches the name
+    if target_exists is None:
+        target_exists = False
+        if target.exists():
+            try:
+                target_exists = not target.samefile(path)
+            except OSError:
+                target_exists = True
     if target_exists:
         return "skipped-exists", None
 
     if dry_run:
+        planned[target], planned[path] = True, False
         return "would-rename", target
 
     error = _move_atomic(path, target)
@@ -1021,7 +1020,8 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
             rename_folder: bool = False, incremental: bool = False,
             force: bool = False,
             rename_journal: Optional[Path] = None,
-            write_tags: bool = False, backup_tags: bool = False) -> TagResult:
+            write_tags: bool = False, backup_tags: bool = False,
+            planned_renames: Optional[Dict[Path, bool]] = None) -> TagResult:
     """Resolve *file* via metadatarr and write (or preview) its ``.nfo``.
 
     Never raises: any failure to read/resolve the file is captured in the
@@ -1280,6 +1280,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
             signals=signals, media_kind=media_kind, external_ids=external_ids,
             dry_run=dry_run, rename_pattern=rename_pattern,
             rename_folder=rename_folder, journal_path=rename_journal,
+            planned=planned_renames,
         )
 
     def _do_write_tags() -> "tuple[str, str]":
@@ -1389,6 +1390,7 @@ def tag_library(root: str, *, media: str = "both", write_nfo: bool = True,
     if rename and not dry_run:
         journal_path = Path(rename_journal) if rename_journal else default_journal_path(root)
 
+    planned_renames: Dict[Path, bool] = {}
     results: List[TagResult] = []
     for file in scan(root, media=media, skip_extras=skip_extras, stats=stats):
         result = tag_file(file, write_nfo=write_nfo, dry_run=dry_run,
@@ -1397,7 +1399,8 @@ def tag_library(root: str, *, media: str = "both", write_nfo: bool = True,
                           rename_folder=rename_folder,
                           incremental=incremental, force=force,
                           rename_journal=journal_path,
-                          write_tags=write_tags, backup_tags=backup_tags)
+                          write_tags=write_tags, backup_tags=backup_tags,
+                          planned_renames=planned_renames)
         if incremental and result.note == "already tagged (incremental)" and stats is not None:
             stats["skipped_existing"] = stats.get("skipped_existing", 0) + 1
         results.append(result)
