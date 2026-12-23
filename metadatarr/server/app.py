@@ -57,7 +57,10 @@ def create_app(config=None):
                        limit=config.max_upload_bytes + UPLOAD_OVERHEAD_ALLOWANCE)
     install_access_control(app, config)
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-    templates = Jinja2Templates(directory=str(templates_dir))
+    # ``root`` prefixes every address a page names; empty without a root_path.
+    templates = Jinja2Templates(
+        directory=str(templates_dir),
+        context_processors=[lambda request: {"root": request.scope.get("root_path", "").rstrip("/")}])
 
     register_routes(app, templates, config)
     register_web(app, templates)
@@ -74,5 +77,11 @@ def run(*, host: str = "127.0.0.1", port: int = 8000) -> None:
     _require_fastapi()
     import uvicorn
 
-    app = create_app()
-    uvicorn.run(app, host=host, port=port, log_level="info", **UVICORN_OPTIONS)
+    from metadatarr.server.config import ServerConfig
+
+    config = ServerConfig.from_env()
+    app = create_app(config)
+    options = dict(UVICORN_OPTIONS)
+    if config.root_path:
+        options["root_path"] = config.root_path
+    uvicorn.run(app, host=host, port=port, log_level="info", **options)

@@ -7,7 +7,8 @@
     <strong>{{ providers_resp.active }}</strong> of <strong>{{ providers_resp.total }}</strong>
     providers are currently active. Some providers are key-gated and stay
     unavailable until the matching env var is set:
-    <code>TMDB_API_KEY</code>, <code>TVDB_API_KEY</code>, <code>DISCOGS_TOKEN</code>.
+    <code>TMDB_API_KEY</code>, <code>TVDB_API_KEY</code>.
+    <code>DISCOGS_TOKEN</code> is optional and raises the Discogs rate limit.
     The <span class="badge badge-ok">available</span> badge below already
     reflects whether that key is set in this process.
   </p>
