@@ -98,3 +98,13 @@ def test_a_pattern_field_without_a_value_is_named(tmp_path, monkeypatch, caplog,
 ])
 def test_the_id_of_the_file_name_wins_over_that_of_the_folder(path, expected):
     assert library.extract_embedded_ids(path).tmdb_movie == expected
+
+
+def test_a_dry_undo_announces_the_nfo_that_stays(tmp_path):
+    for name in ("new.mkv", "new.nfo", "old.nfo"):
+        (tmp_path / name).write_text(name)
+    _journal(tmp_path, old_path=tmp_path / "old.mkv", new_path=tmp_path / "new.mkv",
+             old_nfo=tmp_path / "old.nfo", new_nfo=tmp_path / "new.nfo")
+    result = library.undo_renames(str(tmp_path), dry_run=True)
+    assert any("old.nfo is occupied" in line for line in result.details)
+    assert (tmp_path / "new.mkv").exists()
