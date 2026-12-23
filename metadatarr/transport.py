@@ -40,8 +40,8 @@ import threading
 import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Callable, Dict, Iterator, Optional
-from urllib.parse import urlsplit
+from typing import Callable, Dict, Iterator, Optional, Tuple
+from urllib.parse import quote_plus, urlsplit
 
 import requests
 import requests.adapters
@@ -191,6 +191,51 @@ def _public_url(url: str) -> str:
     return _SECRET_PARAM.sub(r"\1***", url)
 
 
+class _HideKeys(logging.Filter):
+    """Masks the keys that this package sends; a log line without one stays as
+    it is."""
+
+    pairs: frozenset = frozenset()  # "name=value", as in a URL
+
+    def filter(self, record):
+        try:
+            message = masked = record.getMessage()
+        except Exception:
+            return True  # a malformed call is for the handler to report
+        for pair in self.pairs:
+            name = pair.partition("=")[0]
+            masked = re.sub(re.escape(pair) + r"(?![^&;#\s'\"])", lambda m: f"{name}=***", masked)
+        if masked != message:
+            record.msg, record.args = masked, None
+        return True
+
+
+_LOG_FILTER = _HideKeys()
+_LOG_LOCK = threading.Lock()
+# the loggers that print the path of a request
+_URL_LOGGERS = ("urllib3.connectionpool", "urllib3.util.retry")
+
+
+def _hide_from_log(url: str) -> None:
+    """Keep the credential parameters of *url* out of the urllib3 log."""
+    pairs = {m.group(0)[1:] for m in _SECRET_PARAM.finditer(url)}
+    if pairs:
+        with _LOG_LOCK:
+            _LOG_FILTER.pairs |= pairs
+        for name in _URL_LOGGERS:
+            logging.getLogger(name).addFilter(_LOG_FILTER)  # once
+
+
+def tmdb_auth(key: str) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """``(params, headers)`` that send *key* to TMDB. A v4 token (a JWT) goes
+    in the ``Authorization`` header; TMDB takes a v3 key only in the query."""
+    if key.startswith("eyJ") and key.count(".") == 2:
+        return {}, {"Authorization": f"Bearer {key}"}
+    if key:
+        _hide_from_log("?api_key=" + quote_plus(key))
+    return {"api_key": key}, {}
+
+
 # written after a complete purge, so later processes do not read every entry again
 _PURGED_MARKER = ".secrets-purged"
 _ENTRY_NAME = re.compile(r"[0-9a-f]{40}")  # the name of a cache entry
@@ -235,12 +280,16 @@ def _resolve_dir(env_value: str) -> Path:
     return _DEFAULT_CACHE_DIR
 
 
-def _cache_key(method: str, url: str, body: Optional[bytes]) -> str:
+def _cache_key(method: str, url: str, body: Optional[bytes],
+               authorization: Optional[str] = None) -> str:
     h = hashlib.sha1()
     h.update(method.upper().encode())
     h.update(url.encode())
     if body:
         h.update(body if isinstance(body, bytes) else str(body).encode())
+    # a token names its account; a signature (Podcast Index) changes each time
+    if authorization and authorization.startswith("Bearer "):
+        h.update(authorization.encode())
     return h.hexdigest()
 
 
@@ -269,9 +318,10 @@ class DiskCache:
     def _path(self, key: str) -> Path:
         return self.directory / f"{key}.json"
 
-    def get(self, method: str, url: str, body: Optional[bytes]) -> Optional[requests.Response]:
+    def get(self, method: str, url: str, body: Optional[bytes],
+            authorization: Optional[str] = None) -> Optional[requests.Response]:
         _purge_secrets(self.directory)
-        path = self._path(_cache_key(method, url, body))
+        path = self._path(_cache_key(method, url, body, authorization))
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except Exception:
@@ -294,9 +344,10 @@ class DiskCache:
             pass
 
     def store(self, method: str, url: str, body: Optional[bytes],
-              response: requests.Response) -> None:
+              response: requests.Response,
+              authorization: Optional[str] = None) -> None:
         _purge_secrets(self.directory)
-        path = self._path(_cache_key(method, url, body))
+        path = self._path(_cache_key(method, url, body, authorization))
         try:
             entry = {
                 "ts": time.time(),
@@ -349,6 +400,7 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
         if kwargs["timeout"] is None:
             kwargs["timeout"] = _DEFAULT_REQUEST_TIMEOUT
 
+        _hide_from_log(request.url)
         host = urlsplit(request.url).netloc.lower()
         self._limiter.wait(host)
 
@@ -356,14 +408,16 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
         if not cacheable:
             return self._send_masked(request, **kwargs)
 
+        authorization = request.headers.get("Authorization")
         hit = None if cache_bypassed() else self._cache.get(
-            request.method, request.url, request.body)
+            request.method, request.url, request.body, authorization)
         if hit is not None:
             return hit
         LOG.debug("http_cache MISS %s", _public_url(request.url))
         response = self._send_masked(request, **kwargs)
         if response.status_code == 200:
-            self._cache.store(request.method, request.url, request.body, response)
+            self._cache.store(request.method, request.url, request.body, response,
+                              authorization)
         return response
 
     def _send_masked(self, request, **kwargs):
