@@ -115,7 +115,7 @@ def install_access_control(app, config: ServerConfig,
 
     @app.middleware("http")
     async def access_control(request, call_next):
-        path = request.url.path
+        path = request.scope["path"]  # request.url can take parts of the Host header
         root = request.scope.get("root_path", "")
         if root and path.startswith(root + "/"):
             path = path[len(root):]

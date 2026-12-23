@@ -106,11 +106,11 @@ See [`docs/deploy.md`](deploy.md#access-control).
   restart the server.
 
 - **Running behind a reverse-proxy subpath** (such as
-  `example.com/metadatarr/`). This does not work. The pages use root-relative
-  addresses (`/static/...`, `/ui/...`), which the browser requests at the domain
-  root. Give the server a host name of its own, such as
-  `metadatarr.example.com`. See [Access control](deploy.md#access-control) for
-  API keys behind a proxy.
+  `example.com/metadatarr/`). Set `METADATARR_ROOT_PATH=/metadatarr`, and let the
+  proxy strip the prefix before it forwards a request. Without the setting the
+  pages use root-relative addresses, which the browser requests at the domain
+  root. See [Subpath](deploy.md#subpath), and
+  [Access control](deploy.md#access-control) for API keys behind a proxy.
 
 ---
 [← Prev](offline.md) · [Home](index.md) · [Next →](deploy.md)

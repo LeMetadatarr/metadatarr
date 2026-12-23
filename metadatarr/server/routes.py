@@ -29,6 +29,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
+from urllib.parse import quote
 
 # Safe at module level: this module is only ever imported by
 # metadatarr.server.app.create_app(), which calls _require_fastapi() first.
@@ -176,11 +177,27 @@ def _cached_response(request: Request, payload: Any, *, config: ServerConfig,
     return Response(content=body, media_type="application/json", headers=headers)
 
 
+# A proxy refuses an answer whose headers pass its buffer (nginx: 4 or 8 KB in all).
+_MAX_ERROR_HEADER = 2000
+
+
 def _report_failures(response: Response, errors: List[ProviderError]) -> Response:
-    """Name the providers that failed, for an answer whose body has no field for them."""
-    if errors:
-        response.headers["X-Metadatarr-Provider-Errors"] = ", ".join(
-            f"{e.provider}:{e.stage}:{e.error_type}" for e in errors)
+    """Name the providers that failed, for an answer whose body has no field for them.
+
+    Each ``provider:stage:type`` is named once, without control characters and
+    percent-encoded where it is not ASCII. Names that pass the length limit are
+    counted instead."""
+    names = list(dict.fromkeys(
+        quote("".join(filter(str.isprintable, f"{e.provider}:{e.stage}:{e.error_type}")), safe=" :._-()[]/+")
+        for e in errors))
+    shown: List[str] = []
+    for name in names:
+        if len(", ".join(shown + [name])) > _MAX_ERROR_HEADER:
+            shown.append(f"+{len(names) - len(shown)} more")
+            break
+        shown.append(name)
+    if shown:
+        response.headers["X-Metadatarr-Provider-Errors"] = ", ".join(shown)
     return response
 
 

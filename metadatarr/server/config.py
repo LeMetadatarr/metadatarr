@@ -108,6 +108,8 @@ class ServerConfig:
         root_path = env.get("METADATARR_ROOT_PATH", "").strip().rstrip("/")
         if root_path and not root_path.startswith("/"):
             raise ServerConfigError(f"METADATARR_ROOT_PATH={root_path!r} must start with /")
+        if not root_path.isascii():
+            raise ServerConfigError(f"METADATARR_ROOT_PATH={root_path!r} must be ASCII")
         return cls(
             root_path=root_path,
             api_keys=keys,

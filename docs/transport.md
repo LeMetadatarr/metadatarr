@@ -49,16 +49,27 @@ Other hosts have no limit, with two exceptions. The catalogue and the `anilist`
 provider set `graphql.anilist.co` to 2 seconds. `DiscogsClient` without a token
 sets `api.discogs.com` to 2.5 seconds for the whole process.
 
-A caller can set the interval of a host:
+A caller can register a host or tighten its interval:
 
 ```py
 session = make_session(rate_limits={"api.discogs.com": 2.5})
 ```
 
-The limiter is shared across sessions. The last value set for a host applies to
-every session, and it can be shorter than the value before it.
+The limiter is shared across sessions, and the longest interval any caller gave
+applies to all of them. A lower value changes nothing and logs a warning.
+
+A caller whose key has its own limit gives `allowances=`, which holds for that
+session alone:
+
+```py
+session = make_session(allowances={"api.discogs.com": 1.0})
+```
+
+`DiscogsClient` and the catalogue do this for a request with a Discogs token.
 
 ## Disk cache
+
+A cached answer does not wait for the rate limit.
 
 Set `METADATARR_HTTP_CACHE` to enable caching. GET and HEAD responses with
 status `200` are stored. Other methods and non-200 responses pass through.

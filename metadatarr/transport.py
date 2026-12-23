@@ -162,11 +162,13 @@ class HostRateLimiter:
         with self._lock:
             self._per_host[host.lower()] = interval
 
-    def tighten(self, host: str, interval: float) -> None:
-        """Raise the interval of *host* to *interval*; a lower one changes nothing."""
+    def tighten(self, host: str, interval: float) -> float:
+        """Raise the interval of *host* to *interval*; a lower one changes
+        nothing. Returns the interval that holds."""
         host = host.lower()
         with self._lock:
-            self._per_host[host] = max(interval, self._per_host.get(host, self._default))
+            kept = self._per_host[host] = max(interval, self._per_host.get(host, self._default))
+        return kept
 
     def wait(self, host: str, allowance: Optional[float] = None) -> None:
         """Block until *host* may be asked again. *allowance* is the interval of a
@@ -457,7 +459,10 @@ def make_session(rate_limits: Optional[Dict[str, float]] = None,
     whose key has its own limit; they change nothing for other sessions.
     """
     for host, interval in (rate_limits or {}).items():
-        _GLOBAL_LIMITER.tighten(host, interval)
+        kept = _GLOBAL_LIMITER.tighten(host, interval)
+        if kept > interval:
+            LOG.warning("rate_limits: %s keeps its shared interval of %s s, %s s is ignored; "
+                        "allowances= gives one session its own limit", host, kept, interval)
 
     adapter = CachingRateLimitedAdapter(
         _GLOBAL_LIMITER, _cache_from_env(),
