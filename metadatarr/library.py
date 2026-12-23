@@ -532,10 +532,8 @@ def extract_signals(file: LocalMediaFile, *, probe: bool = True) -> Signals:
                 parsed = _guessit_video_signals(single) or _parse_video_filename(single.stem)
                 if signals.medium != MediaType.EPISODIC_SERIES:  # read as a film
                     signals = parsed
-                update = {"season": int(cross[1]), "episode": int(cross[2])}
-                if _guessit is not None:  # episode signals drop the year, which a pattern with {year} needs
-                    update["year"] = _guessit.guessit(single.name).get("year")
-                signals = signals.model_copy(update=update)
+                # no year from the name: it can be the air year, and the search drops the show for it
+                signals = signals.model_copy(update={"season": int(cross[1]), "episode": int(cross[2])})
             if _DATED_NAME_RE.search(stem):  # guessit: a film, when it has a year too
                 signals = signals.model_copy(update={"medium": MediaType.EPISODIC_SERIES})
         return _apply_ffprobe_overrides(signals, file.path) if probe else signals
@@ -1057,8 +1055,13 @@ def _plan_rename_target(*, path: Path, signals: Signals, media_kind: str,
                         external_ids: Optional[Dict[str, Any]],
                         pattern: Optional[str], folderize: bool,
                         number: Optional[str] = None) -> Path:
+    named = signals
+    if pattern and signals.year is None and _cross_double(path.stem):
+        # no search ran (the name holds an id): {year} comes from the name itself
+        year = _guessit.guessit(path.name).get("year") if _guessit else _parse_video_filename(path.stem).year
+        named = signals.model_copy(update={"year": year})
     new_name = build_rename_target(
-        signals=signals, media_kind=media_kind, external_ids=external_ids,
+        signals=named, media_kind=media_kind, external_ids=external_ids,
         ext=path.suffix, pattern=pattern, number=number,
     )
     if folderize:
