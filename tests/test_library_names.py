@@ -107,3 +107,96 @@ def test_a_dry_run_sees_the_name_that_an_earlier_move_frees(tmp_path, monkeypatc
     real = _actions(library.tag_library(str(tmp_path), rename=True))
     assert dry == [("Inception (2010).mkv", "would-rename"), ("z.mkv", "would-rename")]
     assert [a for _, a in real] == ["renamed", "renamed"]
+
+
+# The tests below read names with guessit, as an install with the [tag] extra does.
+
+_YEARS = {"dark": (2017, 70523), "naruto": (2002, 46260), "the daily show": (1996, 2224),
+          "the lord of the rings - the two towers": (2002, 121), "the lord of the rings": (1978, 123),
+          "mission impossible - fallout": (2018, 353081), "spider-man - homecoming": (2017, 315635)}
+
+
+def _catalogue(monkeypatch, key="tmdb"):
+    """A resolve that knows ``_YEARS`` and keeps what the name says, as the real one does."""
+    import guessit
+
+    def resolve(signals, **kw):
+        found = _YEARS.get((signals.title or "").lower())
+        if not found or (signals.year and abs(signals.year - found[0]) > 1):
+            return _Result(signals, {})
+        kind = "tvdb" if key == "tvdb" else (
+            "tmdb_tv" if signals.medium == MediaType.EPISODIC_SERIES else "tmdb_movie")
+        return _Result(signals.model_copy(update={"year": signals.year or found[0]}), {kind: found[1]})
+
+    monkeypatch.setattr(library, "_guessit", guessit)
+    monkeypatch.setattr(library, "resolve", resolve)
+
+
+def _three_runs(root, files, **kw):
+    """The names after three runs that agree with each other; undo gives *files* back."""
+    for name in files:
+        _file(root / name, name.encode())
+    first = None
+    for _ in range(3):
+        library.tag_library(str(root), rename=True, **kw)
+        first = first or _videos(root)
+        assert _videos(root) == first
+    library.undo_renames(str(root))
+    assert _videos(root) == sorted(files)
+    return first
+
+
+@pytest.mark.parametrize("key, name, renamed", [
+    ("tmdb", "Dark.S01E01E02.mkv", "Dark (2017) {tmdb-70523} - S01E01-E02.mkv"),
+    ("tmdb", "Dark S01E03-E04.mkv", "Dark (2017) {tmdb-70523} - S01E03-E04.mkv"),
+    ("tmdb", "Dark.S01E01E03.mkv", "Dark (2017) {tmdb-70523} - S01E01E03.mkv"),
+    ("tmdb", "Dark.S00E01.mkv", "Dark (2017) {tmdb-70523} - S00E01.mkv"),
+    ("tmdb", "The.Daily.Show.2024.03.05.mkv", "The Daily Show (1996) {tmdb-2224} - 2024-03-05.mkv"),
+    ("tvdb", "Dark.S01E01.mkv", "Dark (2017) - S01E01.mkv"),
+    ("tvdb", "Dark.S01E01E02.mkv", "Dark (2017) - S01E01-E02.mkv"),
+    ("tvdb", "The.Daily.Show.2024.03.05.mkv", "The Daily Show (1996) - 2024-03-05.mkv"),
+])
+def test_an_episode_name_holds_what_the_old_one_said(tmp_path, monkeypatch, key, name, renamed):
+    _catalogue(monkeypatch, key)
+    assert _three_runs(tmp_path, [name]) == [renamed]
+
+
+@pytest.mark.parametrize("name", [
+    "[Grp] Naruto - 012 [1080p].mkv", "Dark E04.mkv", "Dark - E01-E02.mkv", "Dark Season 2.mkv",
+])
+def test_an_episode_without_a_number_keeps_its_name(tmp_path, monkeypatch, name):
+    _catalogue(monkeypatch)
+    _file(tmp_path / name)
+    for dry_run in (True, False):
+        [result] = library.tag_library(str(tmp_path), rename=True, rename_folder=True, dry_run=dry_run)
+        assert result.rename_action == "skipped-no-number"
+        assert "no episode number or date" in result.note
+        assert _videos(tmp_path) == [name]
+    [result] = library.tag_library(str(tmp_path), rename=True, rename_pattern="{title}")
+    assert result.rename_action == "renamed"
+
+
+@pytest.mark.parametrize("title, number", [
+    ("The Lord of the Rings - The Two Towers", 121), ("Mission Impossible - Fallout", 353081),
+    ("Spider-Man - Homecoming", 315635),
+])
+def test_a_second_run_keeps_a_film_title_with_a_dash(tmp_path, monkeypatch, title, number):
+    _catalogue(monkeypatch)
+    year = _YEARS[title.lower()][0]
+    name = f"{title} ({year}) {{tmdb-{number}}}.mkv"
+    _file(tmp_path / name)
+    for folder, expected in ((False, name), (True, f"{title} ({year})/{name}")):
+        for _ in range(2):
+            library.tag_library(str(tmp_path), rename=True, rename_folder=folder)
+            assert _videos(tmp_path) == [expected]
+
+
+@pytest.mark.parametrize("name", [
+    "[Grp] Dark (2017) - S01E01.mkv", "The.Office (2005) - S01E01.mkv", "Dark (2019) - S02E01.mkv",
+])
+def test_a_name_with_only_a_year_is_read_by_guessit(monkeypatch, name):
+    import guessit
+    monkeypatch.setattr(library, "_guessit", guessit)
+    signals = library.extract_signals(library.LocalMediaFile(path=library.Path(name), kind="video"), probe=False)
+    assert signals.title == guessit.guessit(name)["title"]
+    assert signals.year is None
