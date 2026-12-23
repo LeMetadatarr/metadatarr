@@ -21,7 +21,7 @@ class _Ids:
 
 def _result(signals, ids, confidence=0.9):
     return types.SimpleNamespace(
-        signals=signals, external_ids=_Ids(ids),
+        signals=signals, external_ids=_Ids(ids), provider_errors=[],
         accepted=[types.SimpleNamespace(confidence=confidence)] if ids else [])
 
 
@@ -140,4 +140,22 @@ def test_a_plain_word_is_never_a_youtube_id(tmp_path, monkeypatch, name, ids, mi
     monkeypatch.setattr(library, "resolve", lambda signals, **kw: _result(signals, ids, confidence=0.7))
     [result] = library.tag_library(str(tmp_path), min_confidence=minimum, rename=True)
     assert (result.matched, result.external_ids) == (False, None)
-    assert [p.name for p in tmp_path.iterdir()] == [name]  # no .nfo, so a later run tries again
+    assert result.note == "filename-only"
+    assert sorted(p.suffix for p in tmp_path.iterdir()) == [".mkv", ".nfo"]
+
+
+@pytest.mark.parametrize("failure", ["reported", "raised"])
+def test_no_youtube_id_after_a_failed_title_search(tmp_path, monkeypatch, failure):
+    def resolve(signals, **kw):
+        if failure == "raised":
+            raise OSError("offline")
+        result = _result(signals, {})
+        result.provider_errors = ["tmdb: timeout"]
+        return result
+
+    _file(tmp_path / "Terminator2.mkv")
+    monkeypatch.setattr(library, "resolve", resolve)
+    [result] = library.tag_library(str(tmp_path), rename=True)
+    assert (result.matched, result.external_ids) == (False, None)
+    assert "title search failed" in result.note
+    assert [p.name for p in tmp_path.iterdir()] == ["Terminator2.mkv"]

@@ -212,3 +212,56 @@ def test_a_name_that_this_module_did_not_write_is_read_by_guessit(monkeypatch, s
     signals = library.extract_signals(
         library.LocalMediaFile(path=library.Path(stem + ".mkv"), kind="video"), probe=False)
     assert (signals.title, signals.year) == ("Inception", 2010)
+
+
+@pytest.mark.parametrize("name, date", [
+    ("The Daily Show 05.03.2024.mkv", "2024-03-05"),
+    ("The.Daily.Show.20240306.mkv", "2024-03-06"),
+    ("The Daily Show (1996) - 05.03.2024.mkv", "2024-03-05"),
+])
+def test_another_date_form_is_a_daily_episode(tmp_path, monkeypatch, name, date):
+    _catalogue(monkeypatch)
+    assert _three_runs(tmp_path, [name]) == [f"The Daily Show (1996) {{tmdb-2224}} - {date}.mkv"]
+
+
+def test_a_film_whose_name_ends_in_a_date_is_searched_as_a_film(tmp_path, monkeypatch):
+    import guessit
+
+    def resolve(signals, **kw):
+        if signals.medium != MediaType.MOVIE or signals.title != "Inception":
+            return _Result(signals, {})
+        return _Result(signals, {"tmdb_movie": 27205})
+
+    monkeypatch.setattr(library, "_guessit", guessit)
+    monkeypatch.setattr(library, "resolve", resolve)
+    assert _three_runs(tmp_path, ["Inception - 2010-07-16.mkv"]) == ["Inception (2010) {tmdb-27205}.mkv"]
+
+
+@pytest.mark.parametrize("stem", [
+    "[Grp] Blade Runner 2049 (2017) {tmdb-335984}", "[Grp] Blade Runner 2049 (2017)",
+])
+def test_a_year_is_not_a_season(tmp_path, monkeypatch, stem):
+    _catalogue(monkeypatch)
+    _file(tmp_path / f"{stem}.mkv")
+    library.tag_library(str(tmp_path), rename=True)
+    [left] = _videos(tmp_path)
+    assert "S2017" not in left and "2049" in left
+
+
+@pytest.mark.parametrize("folder", [
+    "Inception (2010) {tmdb-27205}", "inception (2010)", "INCEPTION (2010) [tmdbid-27205]",
+])
+def test_the_folder_of_the_film_is_its_own(tmp_path, monkeypatch, folder):
+    _match(monkeypatch, "Inception", 2010, {"tmdb_movie": 27205})
+    assert _three_runs(tmp_path, [f"{folder}/Inception.2010.mkv"], rename_folder=True) == [
+        f"{folder}/Inception (2010) {{tmdb-27205}}.mkv"]
+
+
+def test_the_folder_of_another_id_is_not_its_own(tmp_path, monkeypatch):
+    _file(tmp_path / "Inception (2010) {tmdb-1}" / "Inception.2010.mkv")
+    monkeypatch.setattr(library, "_embedded_ids_from_tags", lambda *a, **kw: None)
+    monkeypatch.setattr(library, "extract_embedded_ids", lambda *a, **kw: None)
+    _match(monkeypatch, "Inception", 2010, {"tmdb_movie": 27205})
+    library.tag_library(str(tmp_path), rename=True, rename_folder=True)
+    assert _videos(tmp_path) == [
+        "Inception (2010) {tmdb-1}/Inception (2010)/Inception (2010) {tmdb-27205}.mkv"]
