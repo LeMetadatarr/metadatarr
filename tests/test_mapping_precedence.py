@@ -1,7 +1,9 @@
 """Live identifiers win over mappings, and each role keeps its own entry."""
+import pytest
+from mediavocab import Signals
 from mediavocab.models import ExternalIds
 
-from metadatarr.resolve import mappings
+from metadatarr.resolve import base, mappings
 from metadatarr.resolve.entities import EntityRole
 from metadatarr.resolve.mappings import (MappingEntry, MappingStore, _parse_toml,
                                           add_mapping)
@@ -73,3 +75,37 @@ def test_add_mapping_takes_override(tmp_path, monkeypatch):
         assert mappings.apply_mappings(EntityRole.ARTIST, ExternalIds(**LIVE)).soundcloud_user_id in (5, "5")
     finally:
         mappings.reload()
+
+
+@pytest.fixture
+def overriding_mapping(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    mappings.reload()
+    add_mapping(EntityRole.ARTIST, {"my_platform_id": "a", "soundcloud_user_id": "5"}, override=True)
+    yield
+    mappings.reload()
+
+
+def _match(confidence, **ids):
+    return base.ProviderMatch(provider="p", confidence=confidence, signals=Signals(),
+                              external_ids=ExternalIds(**ids))
+
+
+def test_override_wins_over_an_earlier_match(overriding_mapping):
+    result = base.consolidate([_match(0.9, soundcloud_user_id="9"),
+                               _match(0.5, extra={"my_platform_id": "a"})], Signals())
+    assert str(result.external_ids.soundcloud_user_id) == "5"
+
+
+def test_override_wins_when_a_plain_entry_matches_first(overriding_mapping, monkeypatch):
+    add_mapping(EntityRole.ARTIST, {"bandcamp_artist_url": URL})
+    monkeypatch.setattr(base, "active_providers", lambda **kwargs: [])
+    found = base.enrich(ExternalIds(soundcloud_user_id="9",
+                                    extra={"bandcamp_artist_url": URL, "my_platform_id": "a"}))
+    assert str(found.soundcloud_user_id) == "5"
+
+
+def test_a_plain_entry_does_not_replace_the_value_of_an_override():
+    found = _apply({**ENTRY, "override": True},
+                   {"my_platform_id": "a", "soundcloud_user_id": "8"}, live=LIVE)
+    assert str(found.soundcloud_user_id) == "5"
