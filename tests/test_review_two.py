@@ -32,7 +32,8 @@ def test_a_double_episode_keeps_both_numbers_on_a_second_run(tmp_path, monkeypat
 
 
 def test_write_tags_writes_the_id3_frames_of_a_wav(tmp_path, monkeypatch):
-    resolve_to(monkeypatch, ExternalIds(isrc="GBAAA9900001", musicbrainz_recording="abc-123"),
+    ids = {"isrc": "GBAAA9900001", "musicbrainz_recording": "abc-123"}
+    resolve_to(monkeypatch, SimpleNamespace(model_dump=lambda: dict(ids)),
                title="Windowlicker", artist="Aphex Twin", year=1999, medium=MediaType.MUSIC)
     path = tmp_path / "Aphex Twin - Windowlicker.wav"
     with wave.open(str(path), "wb") as audio:
