@@ -1,386 +1,211 @@
 # Recipes
+<!-- agent-hint
+covers: tasks that use more than one client or call
+source: metadatarr/client.py, metadatarr/transport.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: getting-started.md, resolve.md
+-->
 
-Cross-provider patterns and copy-pasteable snippets. Everything here uses
-**only** what's in metadatarr's stdlib + `requests`/`pydantic` dependencies.
+The blocks that call a source send live requests. You are responsible for the
+terms of each source.
 
-## ISBN → cover, description, page count
+## ISBN to book data and cover
 
-Use OpenLibrary as the primary because ISBN lookup is direct and free:
-
-```python
+```py
 from metadatarr import OpenLibraryClient
 
-ol = OpenLibraryClient()
-
-def enrich_isbn(isbn: str) -> dict:
-    edition = ol.get_edition_by_isbn(isbn)
-    if not edition:
-        return {}
-
-    work = ol.get_work(edition.work_keys[0]) if edition.work_keys else None
-    cover = (
-        OpenLibraryClient.cover_url(edition.covers[0]) if edition.covers
-        else f"https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg"
-    )
-    return {
-        "title": edition.title,
-        "subtitle": edition.subtitle,
-        "publishers": edition.publishers,
-        "pages": edition.number_of_pages,
-        "publish_date": edition.publish_date,
-        "description": work.description if work else None,
-        "subjects": work.subjects if work else [],
-        "cover": cover,
-    }
+client = OpenLibraryClient()
+edition = client.get_edition_by_isbn("9780061054884")
+if edition:
+    work = client.get_work(edition.work_keys[0]) if edition.work_keys else None
+    cover = client.cover_url(edition.covers[0]) if edition.covers else None
+    print(edition.title, edition.number_of_pages, cover)
+    print(work.description if work else None)
 ```
 
-## Title → best cover (multi-source fallback)
+## First answer from more than one source
 
 ```python
-from metadatarr import OpenLibraryClient, BookInfoClient
-
-def best_cover(title: str, author: str | None = None) -> str | None:
-    query = f"{title} {author}" if author else title
-
-    ol = OpenLibraryClient()
-    for hit in ol.search(query, limit=5):
-        if hit.cover_id:
-            return OpenLibraryClient.cover_url(hit.cover_id)
-
-    for client in (BookInfoClient.goodreads(), BookInfoClient.hardcover()):
-        for hit in client.search(query):
-            work = client.get_work(hit.work_id)
-            if not work:
-                continue
-            for ed in work.books:
-                if ed.image_url:
-                    return ed.image_url
-    return None
-```
-
-## Provider fallback chain
-
-A generic "first non-empty wins" helper:
-
-```python
-from typing import Callable, TypeVar
-
-T = TypeVar("T")
-
-def first_nonempty(*calls: Callable[[], list[T]]) -> list[T]:
+def first_nonempty(*calls):
     for call in calls:
         result = call()
         if result:
             return result
     return []
 
-# Usage
+print(first_nonempty(lambda: [], lambda: ["second"]))
+```
+
+```text
+['second']
+```
+
+```py
 from metadatarr import BookInfoClient
 
 gr, hc = BookInfoClient.goodreads(), BookInfoClient.hardcover()
-hits = first_nonempty(
-    lambda: gr.search("The Three-Body Problem"),
-    lambda: hc.search("The Three-Body Problem"),
-)
+hits = first_nonempty(lambda: gr.search("Dune"), lambda: hc.search("Dune"))
 ```
 
-## Dedup search results across two book backends
+## Join two book backends
 
-`BookInfoClient` Goodreads and Hardcover use disjoint integer ID spaces, so
-naive merge produces duplicates. Dedup by `(title.lower(), first_author)`:
+The two `BookInfoClient` instances have different ids. Join by title.
 
-```python
+```py
 from metadatarr import BookInfoClient
 
-def merged_search(query: str):
-    seen = set()
-    out = []
-    for client in (BookInfoClient.goodreads(), BookInfoClient.hardcover()):
-        for hit in client.search(query):
-            work = client.get_work(hit.work_id)
-            if not work or not work.books:
-                continue
-            key = (work.title.lower().strip(), work.books[0].title or "")
-            if key in seen:
-                continue
-            seen.add(key)
-            out.append((client, hit, work))
-    return out
+seen = {}
+for client in (BookInfoClient.goodreads(), BookInfoClient.hardcover()):
+    for hit in client.search("The Three-Body Problem")[:5]:
+        work = client.get_work(hit.work_id)
+        if work:
+            seen.setdefault(work.title.lower().strip(), work)
 ```
 
 ## Async wrapper
 
-metadatarr is sync. Wrap with `asyncio.to_thread` when you need
-to fan out:
+The clients are synchronous. Run them in threads from async code.
 
-```python
+```py
 import asyncio
 from metadatarr import ArrMetadataClient
 
 arr = ArrMetadataClient()
 
-async def search_many(terms: list[str]):
+async def main():
     return await asyncio.gather(*(
-        asyncio.to_thread(arr.search_movie, t) for t in terms
-    ))
+        asyncio.to_thread(arr.search_movie, title)
+        for title in ("Dune", "Arrival")))
 
-results = asyncio.run(search_many(["Dune", "Arrival", "Annihilation"]))
+results = asyncio.run(main())
 ```
-
-For high-throughput use, pool `requests.Session` instead: see
-[Caching & sessions](#caching--sessions) below.
 
 ## Caching & sessions
 
-Every client and in-tree provider issues HTTP through a shared session from
-`metadatarr.transport`, which provides connection pooling, per-host rate
-limiting, and an opt-in disk cache. Enable the disk cache with an environment
-variable — no code change:
+Each client uses a shared session with rate limits for some hosts and an
+optional disk cache. Set the environment variable to start the cache:
 
 ```bash
 METADATARR_HTTP_CACHE=1 python your_script.py
 ```
 
-See [`transport.md`](transport.md) for the rate-limit table, the cache
-environment variables, and the first-party-HTTP scope note.
+See [HTTP transport](transport.md). `resolve()` also has a result cache in
+memory, see [Entity resolution](resolve.md).
 
-For an independent, request-level cache you can still subclass a client and
-mount your own session:
+## Retry
 
-```python
-import requests
-import requests_cache
-from metadatarr import OpenLibraryClient
+The clients do not try again, and `ArrMetadataClient`, `BookInfoClient` and
+`OpenLibraryClient` turn a failure into an empty answer. To try again, collect
+the failures:
 
-class CachedOL(OpenLibraryClient):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.session = requests_cache.CachedSession(
-            "openlibrary_cache",
-            expire_after=3600,  # 1 hour
-        )
-
-    def _get(self, path, params=None):
-        try:
-            r = self.session.get(f"{self.base_url}{path}", headers=self.headers,
-                                 params=params, timeout=self.timeout)
-            r.raise_for_status()
-            return r.json() if r.content else None
-        except Exception:
-            return None
-```
-
-The same pattern works for `BookInfoClient` and `ArrMetadataClient`.
-
-## Retry with backoff
-
-Wrap `_get` with `tenacity`:
-
-```python
-from tenacity import retry, stop_after_attempt, wait_exponential
-from metadatarr import ArrMetadataClient
-
-class RetryArr(ArrMetadataClient):
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=8))
-    def _get(self, url, params=None):
-        return super()._get(url, params=params)
-```
-
-> Warning: the base `_get` swallows all exceptions and returns `[]` / `{}`. To make
-> retry work, you must **raise** on failure: override `_get` from scratch
-> rather than wrapping the swallowing version.
-
-## Batch enrichment with progress
-
-```python
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from metadatarr import OpenLibraryClient
-
-ol = OpenLibraryClient()
-
-def enrich_one(isbn: str):
-    return isbn, ol.get_edition_by_isbn(isbn)
-
-def enrich_many(isbns: list[str], workers: int = 8):
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        futures = {ex.submit(enrich_one, i): i for i in isbns}
-        for done in as_completed(futures):
-            yield done.result()
-
-for isbn, edition in enrich_many(my_isbns):
-    print(isbn, "→", edition.title if edition else "MISS")
-```
-
-`requests` is thread-safe per-call, eight workers against OpenLibrary is
-polite. Don't go higher than ~16 without coordinating with the upstream.
-
-## Pick the best regional Blu-ray edition
-
-Fetch all editions for a title from blu-ray.com, filter to one region, and
-rank by HDR type then video bitrate:
-
-```python
-from metadatarr.client import BlurayComClient, BlurayComEdition
-from typing import List, Optional
+```py
 import time
+from metadatarr import OpenLibraryClient
+from metadatarr.transport import collect_failures
 
-_HDR_RANK = {"HDR10+": 3, "Dolby Vision": 2, "HDR10": 1}
-
-
-def pick_best_edition(title: str, region: str = "B") -> Optional[BlurayComEdition]:
-    client = BlurayComClient()
-    hits = client.search(title)
-
-    candidates: List[BlurayComEdition] = []
-    for hit in hits:
-        edition = client.get_edition(hit.bluray_com_id)
-        time.sleep(1)
-        if edition is None:
-            continue
-        if edition.region not in (region, "Free"):
-            continue
-        candidates.append(edition)
-
-    if not candidates:
-        return None
-
-    return max(candidates, key=lambda ed: (
-        _HDR_RANK.get(ed.hdr or "", 0),
-        ed.video_bitrate_kbps or 0,
-    ))
-
-
-best = pick_best_edition("Dune Part Two", region="B")
-if best:
-    print(best.title, best.hdr, best.video_bitrate_kbps, "kbps")
+client = OpenLibraryClient()
+for attempt in range(3):
+    with collect_failures() as failures:
+        hits = client.search("dune")
+    if not failures:
+        break
+    time.sleep(2 ** attempt)
 ```
 
-For an explanation of all `BlurayComEdition` fields see
-[clients/bluray-com.md](clients/bluray-com.md).
+## Many ISBNs
 
-## Resolve Director's Cut vs Theatrical via dvdcompare + resolve system
+```py
+from concurrent.futures import ThreadPoolExecutor
+from metadatarr import OpenLibraryClient
 
-Use the resolve system with an explicit `VariantKind` to get a consolidated
-result where the dvdcompare provider has confirmed the version:
-
-```python
-import metadatarr.resolve.providers
-from metadatarr.resolve.base import resolve
-from mediavocab import Signals, MediaType, VariantKind
-
-def resolve_cut(title: str, cut: VariantKind):
-    result = resolve(Signals(
-        title=title,
-        medium=MediaType.MOVIE,
-        variant_kind=cut,
-    ))
-    version = result.external_ids.extra.get("dvdcompare_version")
-    diff = result.external_ids.extra.get("dvdcompare_version_diff")
-    return result, version, diff
-
-dc_result, dc_version, dc_diff = resolve_cut(
-    "Apocalypse Now", VariantKind.DIRECTORS
-)
-th_result, th_version, th_diff = resolve_cut(
-    "Apocalypse Now", VariantKind.THEATRICAL
-)
-
-print("Director's Cut version string:", dc_version)
-print("Theatrical version string:", th_version)
-print("Differences:", dc_diff)
+client = OpenLibraryClient()
+isbns = ["9780061054884", "9780441172719"]
+with ThreadPoolExecutor(max_workers=4) as pool:
+    for isbn, edition in zip(isbns, pool.map(client.get_edition_by_isbn, isbns)):
+        print(isbn, edition.title if edition else "no answer")
 ```
 
-The resolver drops any provider match whose `variant_kind` conflicts with the
-one you declared. A provider that doesn't set `variant_kind` (e.g. `bluray_com`
-for a standard retail disc) is never dropped: it simply doesn't vote on the
-cut. See [resolve.md: VariantKind](resolve.md#variantkind).
+## Best regional Blu-ray
 
-## Find a VHS or LaserDisc release on Discogs
+`get_edition` gives the data to compare discs. Start from known ids, because
+`BlurayComClient.search` can return `[]`.
 
-Discogs is the only source in metadatarr for these formats:
+```py
+import time
+from metadatarr.client import BlurayComClient
 
-```python
+client = BlurayComClient()
+rank = {"HDR10+": 3, "Dolby Vision": 2, "HDR10": 1}
+discs = []
+for disc_id in (149811,):  # your ids
+    edition = client.get_edition(disc_id)
+    time.sleep(1)
+    if edition and edition.region in ("B", "Free"):
+        discs.append(edition)
+best = max(discs, key=lambda e: (rank.get(e.hdr or "", 0),
+                                 e.video_bitrate_kbps or 0), default=None)
+```
+
+## The cuts of a film
+
+A search hit has no cut text, so read the film page.
+
+```py
+from metadatarr.client import DVDCompareClient
+
+client = DVDCompareClient()
+for hit in client.search("Apocalypse Now")[:3]:
+    edition = client.get_edition(hit.url)
+    if edition:
+        print(edition.title, edition.version, edition.version_differences)
+```
+
+## Find a VHS or LaserDisc release
+
+```py
+import time
 from metadatarr.client import DiscogsClient
-import time
 
-client = DiscogsClient()  # set DISCOGS_TOKEN env var for 60 req/min
-
-def find_physical(title: str, fmt: str):
-    """Return full release details for *title* in the given format."""
-    hits = client.search(title, fmt=fmt, genre="Non-Music")
-    if not hits:
-        hits = client.search(title, fmt=fmt)  # unrestricted fallback
-
-    results = []
-    for hit in hits[:5]:
-        release = client.get_release(hit.id)
-        time.sleep(2)  # 25 req/min unauthenticated
-        if release:
-            results.append(release)
-    return results
-
-# VHS
-for release in find_physical("Akira", "VHS"):
-    print(release.title, release.released, release.country, release.label_names)
-
-# LaserDisc
-for release in find_physical("Blade Runner", "Laserdisc"):
-    print(release.title, release.released, release.label_names, release.format_names)
+client = DiscogsClient()
+for hit in client.search("Akira", fmt="VHS")[:5]:
+    release = client.get_release(hit.id)
+    time.sleep(1)
+    if release:
+        print(release.title, release.released, release.label_names)
 ```
 
-See [clients/discogs.md](clients/discogs.md) for the full field reference and
-rate-limit guidance.
+## Route by request verb
 
-## Voice agent: route by request verb
-
-When a voice assistant parses user intent, the request verb tells you the
-modality the user expects. Map it to `PlaybackType` before resolving: the three-axis gate does the rest without you enumerating providers manually.
+A voice assistant knows the verb of the request. Give it as `playback_type`.
 
 ```python
-import metadatarr.resolve.providers  # triggers self-registration
-from metadatarr.resolve.base import resolve
-from mediavocab import Signals, MediaType, PlaybackType
+from mediavocab import PlaybackType
 
-_VERB_TO_MODALITY = {
-    "play":   PlaybackType.AUDIO,   # "play X" → audio providers
-    "listen": PlaybackType.AUDIO,
-    "watch":  PlaybackType.VIDEO,   # "watch X" → video providers
-    "read":   PlaybackType.TEXT,    # "read X" → text/book providers
-}
-
-def resolve_intent(title: str, verb: str, medium: MediaType = MediaType.GENERIC):
-    """Resolve *title* using the modality implied by *verb*.
-
-    AUDIO routes to: musicbrainz, audiodb, bandcamp, soundcloud,
-                     metal_archives, youtube_music, librivox, apple_podcasts,
-                     discogs.
-    VIDEO routes to: tvmaze, anilist, jikan_anime, pyfanedit,
-                     bluray_com, dvdcompare, skyhook, discogs.
-    TEXT routes to:  openlibrary, annas_archive, jikan_manga, anilist.
-    """
-    modality = _VERB_TO_MODALITY.get(verb.lower())
-    return resolve(Signals(title=title, medium=medium, playback_type=modality))
-
-result = resolve_intent("Moonsorrow", "play")
-result = resolve_intent("Attack on Titan", "watch", MediaType.EPISODIC_SERIES)
-result = resolve_intent("The Hobbit", "read", MediaType.BOOK)
+VERBS = {"play": PlaybackType.AUDIO, "watch": PlaybackType.VIDEO,
+         "read": PlaybackType.PAGED}
+print(VERBS["read"].name)
 ```
 
-Providers with an empty `playback_type` set (`skyhook`, `wikidata`, `youtube`) are
-universal and participate regardless of the modality passed.
-`MetadataProvider.playback_type`: `metadatarr/resolve/base.py:111`
+```text
+PAGED
+```
 
-## Building your own provider class
+```py
+from mediavocab import MediaType, Signals
+from metadatarr.resolve import resolve
 
-If you want metadatarr-shaped access to another book/media source, the recipe is:
+result = resolve(Signals(title="The Hobbit", medium=MediaType.BOOK,
+                         playback_type=VERBS["read"]))
+```
 
-1. Create a Pydantic model in `models.py` per response shape.
-2. Create a client class in `client.py` with a `_get` helper that swallows
-   exceptions and returns `[]` / `None`.
-3. One method per endpoint, returning validated models.
-4. Re-export from `__init__.py`.
+A provider with no `playback_type` set takes every value. See
+[Providers](providers.md).
 
-That's the entire pattern. See `OpenLibraryClient` for a clean recent example.
+## Your own client
+
+Write one class for the source, with one method for each request and a Pydantic
+model for each reply. See `OpenLibraryClient` in `metadatarr/client.py`.
 
 ---
-[← Models reference](models.md) · [Home](index.md) · [Troubleshooting →](troubleshooting.md)
+[← Prev](models.md) · [Home](index.md) · [Next →](catalog.md)
