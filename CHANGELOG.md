@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.1a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.0a1...1.0.1a1)
+
+**Merged pull requests:**
+
+- fix: keep live identifiers and find the mapping of each role [\#142](https://github.com/LeMetadatarr/metadatarr/pull/142) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.0a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.0a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.7a1...1.0.0a1)
@@ -555,10 +563,6 @@
 ## [0.5.1a4](https://github.com/LeMetadatarr/metadatarr/tree/0.5.1a4) (2026-08-02)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.5.1a3...0.5.1a4)
-
-**Merged pull requests:**
-
-- docs: QA pass — accuracy, org-move URLs, related projects [\#34](https://github.com/LeMetadatarr/metadatarr/pull/34) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.5.1a3](https://github.com/LeMetadatarr/metadatarr/tree/0.5.1a3) (2026-07-30)
 
