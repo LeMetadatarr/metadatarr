@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.3a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.3a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.2a1...1.0.3a1)
+
+**Merged pull requests:**
+
+- fix: do not cache a provider outage as no match [\#145](https://github.com/LeMetadatarr/metadatarr/pull/145) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.2a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.2a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.1a1...1.0.2a1)
@@ -520,10 +528,6 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.7.0a2...0.7.0a3)
 
-**Merged pull requests:**
-
-- fix: point metadatarr self-referencing URLs at LeMetadatarr org [\#38](https://github.com/LeMetadatarr/metadatarr/pull/38) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.7.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.7.0a2) (2026-08-03)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.7.0a1...0.7.0a2)
@@ -547,10 +551,6 @@
 ## [0.5.1a7](https://github.com/LeMetadatarr/metadatarr/tree/0.5.1a7) (2026-08-03)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.5.1a6...0.5.1a7)
-
-**Merged pull requests:**
-
-- ci: grant conventional-label workflow write permissions [\#37](https://github.com/LeMetadatarr/metadatarr/pull/37) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.5.1a6](https://github.com/LeMetadatarr/metadatarr/tree/0.5.1a6) (2026-08-02)
 
