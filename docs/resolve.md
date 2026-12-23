@@ -749,7 +749,9 @@ SoundCloud.
 
 To correct a wrong live identifier, set `override = true` in the entry of the
 mapping file, or pass `override=True` to `add_mapping()`. The values of that
-entry then win over the live ones. The default is `false`.
+entry then win over the live ones, in the result of `consolidate()` and
+`enrich()` too, and an entry without `override` does not replace them. The
+default is `false`.
 
 An identifier that one role's entry adds can match an entry of a later role.
 Each check is a dictionary lookup, so the size of the mapping file has little

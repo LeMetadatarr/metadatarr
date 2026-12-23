@@ -190,7 +190,10 @@ class MappingStore:
                 break
         if existing:
             # Merge new identifiers into the existing entry.
-            existing.identifiers.update(entry.identifiers)
+            # a plain entry never replaces the value of an override
+            existing.identifiers.update(
+                (k, v) for k, v in entry.identifiers.items()
+                if k not in existing.overrides or k in entry.overrides)
             existing.overrides |= entry.overrides
             if entry.name and not existing.name:
                 existing.name = entry.name
@@ -243,6 +246,17 @@ class MappingStore:
             if entry is not None:
                 external_ids = _fill(external_ids, probe, entry)
                 probe = _probe(external_ids)
+        return external_ids
+
+    def apply_overrides(self, external_ids: ExternalIds) -> ExternalIds:
+        """``external_ids`` with the values of every overriding entry that
+        shares an identifier with it."""
+        probe = _probe(external_ids)
+        for role in EntityRole:
+            for key, value in probe.items():
+                entry = self._index.get((role, key, _norm(value)))
+                if entry is not None and entry.overrides:
+                    external_ids = entry.to_external_ids(entry.overrides).merge(external_ids)
         return external_ids
 
     def __len__(self) -> int:
