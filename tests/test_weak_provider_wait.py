@@ -39,41 +39,43 @@ def providers(monkeypatch):
     cache().clear()
 
 
-SIGNALS = Signals(title="Weak wait", medium=MediaType.MOVIE)
+def _signals(title):
+    # one title for each test: a thread of an earlier test still fills the cache
+    return Signals(title=title, medium=MediaType.MOVIE)
 
 
-def _resolve():
+def _resolve(title):
     start = time.monotonic()
-    result = base.resolve(SIGNALS)
+    result = base.resolve(_signals(title))
     return result, time.monotonic() - start
 
 
 # "youtube" is the registered provider with weak evidence
 def test_a_catalogue_answer_does_not_wait_for_a_stalled_weak_provider(providers):
     providers(Fake("youtube", weak=True, delay=30, timeout=5), Fake("tmdb"))
-    result, seconds = _resolve()
+    result, seconds = _resolve("weak wait 1")
     assert [m.provider for m in result.accepted] == ["tmdb"]
     assert result.provider_errors == [] and seconds < 2
 
 
 def test_without_a_catalogue_answer_the_weak_provider_is_waited_for(providers):
     providers(Fake("youtube", weak=True, delay=0.3), Fake("tmdb", matches=False))
-    result, seconds = _resolve()
+    result, seconds = _resolve("weak wait 2")
     assert [m.provider for m in result.accepted] == ["youtube"] and seconds >= 0.3
 
 
 def test_without_a_catalogue_answer_a_stalled_weak_provider_is_listed(providers):
     providers(Fake("youtube", weak=True, delay=30, timeout=0.3), Fake("tmdb", matches=False))
-    result, _ = _resolve()
+    result, _ = _resolve("weak wait 3")
     assert [e.provider for e in result.provider_errors] == ["youtube"]
 
 
 def test_candidates_still_waits_for_the_weak_provider(providers):
     providers(Fake("youtube", weak=True, delay=0.3), Fake("tmdb"))
-    assert {m.provider for m in base.candidates(SIGNALS)} == {"tmdb", "youtube"}
+    assert {m.provider for m in base.candidates(_signals("weak wait 4"))} == {"tmdb", "youtube"}
 
 
 def test_a_slow_catalogue_is_still_waited_for(providers):
     providers(Fake("youtube", weak=True), Fake("tmdb", delay=0.3))
-    result, _ = _resolve()
+    result, _ = _resolve("weak wait 5")
     assert [m.provider for m in result.accepted] == ["tmdb"]

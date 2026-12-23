@@ -663,7 +663,7 @@ def candidates(signals: Signals, *, max_workers: int = 8,
                            lambda p: _gather_candidates(p, signals, sink),
                            max_workers,
                            deadline=deadline, sink=sink, stage="candidates",
-                           enough=accepted if skip_weak else None):
+                           **({"enough": accepted} if skip_weak else {})):
         matches.extend(batch)
     with trap("ledata", "offline", sink):
         matches.extend(layer.extra_candidates(signals))
