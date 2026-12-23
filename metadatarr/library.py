@@ -501,6 +501,9 @@ def extract_embedded_ids(name: str, *, is_true_episodic: bool = False) -> Option
     ``The Adam Project (2022) {tmdb-696806}/...mkv``), so callers should
     pass the fully joined string (``str(path)``) to catch both.
 
+    With several tags of one catalogue, the last one wins: that of the file
+    name, after those of the folders.
+
     Only well-delimited ``{...}``/``[...]`` tag forms are matched, to
     avoid false positives on incidental digit runs in a title/year.
     Returns ``None`` when no id tag is found.
@@ -517,17 +520,17 @@ def extract_embedded_ids(name: str, *, is_true_episodic: bool = False) -> Option
     """
     ids: Dict[str, Any] = {}
 
-    m = _TMDB_ID_RE.search(name)
-    if m:
-        ids["tmdb_tv" if is_true_episodic else "tmdb_movie"] = int(m.group(1))
+    found = _TMDB_ID_RE.findall(name)  # the last one is nearest to the file
+    if found:
+        ids["tmdb_tv" if is_true_episodic else "tmdb_movie"] = int(found[-1])
 
-    m = _IMDB_ID_RE.search(name)
-    if m:
-        ids["imdb"] = m.group(1)
+    found = _IMDB_ID_RE.findall(name)  # the last one is nearest to the file
+    if found:
+        ids["imdb"] = found[-1]
 
-    m = _TVDB_ID_RE.search(name)
-    if m:
-        ids["tvdb"] = int(m.group(1))
+    found = _TVDB_ID_RE.findall(name)  # the last one is nearest to the file
+    if found:
+        ids["tvdb"] = int(found[-1])
 
     if not ids:
         return None
