@@ -170,11 +170,11 @@ def test_a_404_of_py_bandcamp_is_an_answer(error):
         status = 404
 
     missing = (NotFound("no such album") if error == "with_status"
-               else ValueError("HTTP 404 fetching https://x.bandcamp.com/album/y"))
+               else ValueError("HTTP 404 fetching https://x.bandcamp.com/track/y"))
     errors = []
     with trap("bandcamp", "enrich", errors):
         report_failure(missing)
-        report_failure(ValueError("HTTP 503 fetching https://x.bandcamp.com/album/y"))
+        report_failure(ValueError("HTTP 503 fetching https://x.bandcamp.com/track/y"))
     assert [e.message[:8] for e in errors] == ["HTTP 503"]
 
 
