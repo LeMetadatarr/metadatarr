@@ -222,6 +222,8 @@ def _guessit_video_signals(path: Path) -> Optional[Signals]:
     if gtype == "episode":
         season = guess.get("season")
         episode = guess.get("episode")
+        if isinstance(season, int) and season >= 1900:
+            season = episode = None
         return Signals(
             title=str(title),
             season=int(season) if isinstance(season, int) else None,
@@ -232,7 +234,8 @@ def _guessit_video_signals(path: Path) -> Optional[Signals]:
     return Signals(
         title=str(title),
         year=int(year) if isinstance(year, int) else None,
-        medium=MediaType.MOVIE,
+        # a dated name with a year reads as a film to guessit
+        medium=MediaType.EPISODIC_SERIES if guess.get("date") else MediaType.MOVIE,
     )
 
 
@@ -403,6 +406,8 @@ _OWN_NAME_RE = re.compile(
 _DATED_NAME_RE = re.compile(r" - (?:19|20)\d\d-\d\d-\d\d$")
 # For the number of an episode when guessit does not give one.
 _EPISODES_RE = re.compile(r"[Ss](\d{1,2})((?:[ ._-]?[EeXx]\d{1,3}|-\d{1,3}(?![0-9A-Za-z]))+)")
+_ENDS_IN_DATE_RE = re.compile(
+    r"(?<!\d)(?:(?:19|20)\d\d([ ._-]?)\d\d\1\d\d|\d\d[ ._-]\d\d[ ._-](?:19|20)\d\d)$")
 _DATE_RE = re.compile(r"(?<!\d)((?:19|20)\d\d)[ ._-](\d\d)[ ._-](\d\d)(?!\d)")
 
 
@@ -420,6 +425,8 @@ def _episode_number(path: Path, signals: Signals) -> Optional[str]:
         except Exception:
             LOG.exception("guessit failed on %s", path)
     season, episode = guess.get("season"), guess.get("episode")
+    if isinstance(season, int) and season >= 1900:  # a year, as in "Blade Runner 2049 (2017)"
+        season = episode = None
     if not (isinstance(season, int) and episode is not None):
         m = _EPISODES_RE.search(path.stem)
         if m:
@@ -427,6 +434,8 @@ def _episode_number(path: Path, signals: Signals) -> Optional[str]:
             if "-" in m[2]:
                 episode = list(range(min(episode), max(episode) + 1))
     if not (isinstance(season, int) and episode is not None):
+        if guess.get("date"):
+            return str(guess["date"])
         date = _DATE_RE.search(path.stem)
         if date:
             return "-".join(date.groups())
@@ -923,6 +932,15 @@ def build_rename_target(*, signals: Signals, media_kind: str,
     return f"{_sanitize_name_component(base)}{ext}"
 
 
+def _is_folder_of(name: str, folder_name: str, tmdb_id: Optional[int]) -> bool:
+    """True if the folder *name* is *folder_name* in any case, with or without
+    the tag of *tmdb_id*."""
+    tag = _TMDB_ID_RE.search(name)
+    if tag and int(tag[1]) == tmdb_id:
+        name = (name[:tag.start()] + name[tag.end():]).strip()
+    return name.casefold() == folder_name.casefold()
+
+
 def _plan_rename_target(*, path: Path, signals: Signals, media_kind: str,
                         external_ids: Optional[Dict[str, Any]],
                         pattern: Optional[str], folderize: bool,
@@ -936,7 +954,8 @@ def _plan_rename_target(*, path: Path, signals: Signals, media_kind: str,
             f"{_sanitize_name_component(signals.title or 'untitled')}"
             + (f" ({signals.year})" if signals.year is not None else "")
         )
-        if path.parent.name != folder_name:  # else it stands there already
+        if not _is_folder_of(path.parent.name, folder_name,
+                             _tmdb_id_from_external_ids(external_ids)):
             return path.parent / folder_name / new_name
     return path.parent / new_name
 
@@ -1223,6 +1242,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
     # so the YouTube video id is only used as a last resort before the
     # generic title/year resolver.
     youtube_id = extract_youtube_id(file.path.name) if seed_ids is None else None
+    search_failed = False
 
     if seed_ids is not None:
         # Authoritative: an id embedded by Radarr/Sonarr/Jellyfin beats a
@@ -1252,6 +1272,8 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
         original_title = signals.title
         try:
             result = resolve(signals)
+            if youtube_id is not None:  # a bare name: was the question answered?
+                search_failed = bool(result.provider_errors)
             if result.signals is not None and result.external_ids is not None:
                 ids_dict = {
                     k: v for k, v in result.external_ids.model_dump().items()
@@ -1267,6 +1289,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
             # nfo.
             LOG.warning("metadatarr resolve failed for %s: %s", file.path, exc)
             note = f"resolve failed: {exc}"
+            search_failed = True
 
         # Subtitle-truncation fallback (bounded to one extra resolve() call):
         # guessit can drop a " - Subtitle" tail from the title (e.g. "The
@@ -1295,6 +1318,30 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                     LOG.warning(
                         "metadatarr resolve (full-title retry) failed for %s: %s",
                         file.path, exc)
+
+        # A dated name with no such episode can be a film (``Inception -
+        # 2010-07-16``).
+        if (not matched and file.kind == "video" and signals.season is None
+                and signals.episode is None and _ENDS_IN_DATE_RE.search(file.path.stem)):
+            date = _episode_number(file.path, signals)
+            if date is not None:
+                film = signals.model_copy(update={
+                    "medium": MediaType.MOVIE, "year": int(date[:4])})
+                try:
+                    result = resolve(film)
+                    if result.signals is not None and result.external_ids is not None:
+                        ids_dict = {
+                            k: v for k, v in result.external_ids.model_dump().items()
+                            if v and k != "extra"
+                        }
+                        if ids_dict and _confident(result, min_confidence):
+                            external_ids = ids_dict
+                            matched = True
+                            signals = result.signals
+                            note = "matched (as a film)"
+                except Exception as exc:
+                    LOG.warning("metadatarr resolve (as a film) failed for %s: %s",
+                                file.path, exc)
 
         # Music fingerprint fallback: a music file that couldn't be matched by
         # embedded tags / filename (obscure or mistagged) can often still be
@@ -1326,7 +1373,10 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                     LOG.info("audio fingerprint identify failed for %s: %s",
                              file.path, exc)
 
-    if youtube_id is not None and not matched:
+    unanswered = youtube_id is not None and search_failed and not matched
+    if unanswered:
+        note = "title search failed; no YouTube id taken and no .nfo written"
+    elif youtube_id is not None and not matched:
         # The YouTube video id IS the canonical id for YouTube-sourced
         # content — it's never in tmdb/imdb/tvdb. mediavocab's ExternalIds
         # model has no dedicated video-id field yet (only
@@ -1389,17 +1439,14 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
             dry_run=dry_run, backup_tags=backup_tags,
         )
 
-    # no .nfo for an unmatched plain word of the length of a YouTube id: an
-    # incremental run would not search its title again
-    id_like_word = (not matched and len(file.path.stem) == 11
-                    and _PLAIN_WORD_RE.fullmatch(file.path.stem) is not None)
-    if not write_nfo or id_like_word:
+    # no .nfo after a failed search of an id-like name: the next run asks again
+    if not write_nfo or unanswered:
         rename_action, renamed_to = _do_rename(None)
         tags_written, tags_note = _do_write_tags()
         return TagResult(path=file.path, matched=matched,
                          external_ids=external_ids, nfo_path=None,
                          action="skipped",
-                         note=note or ("no match" if id_like_word else "--no-nfo"),
+                         note=note or "--no-nfo",
                          rename_action=rename_action, renamed_to=renamed_to,
                          tags_written=tags_written, tags_note=tags_note)
 
