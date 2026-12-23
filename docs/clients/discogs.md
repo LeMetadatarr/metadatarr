@@ -36,10 +36,15 @@ spaces its requests to `api.discogs.com` by 2.5 seconds without a token and by
 | `search_video(title, *, fmt="Laserdisc", per_page=10)` | `list[DiscogsSearchHit]` |
 | `search_film(...)` | deprecated name of `search_video` |
 | `get_release(release_id)` | `DiscogsRelease` or `None` |
+| `get_master(master_id)` | the reply as a `dict`, or `None` |
+| `get_master_versions(master_id, *, per_page=50)` | the first page of pressings, as a list of `dict` |
 
 `media_type` is `release` or `master`. Without a `genre` argument, `search` uses
 `Non-Music` for the video formats and no filter for the others. `genre=None`
-sends no filter.
+sends no filter. `per_page` has a maximum of 100.
+
+The `id` of a `master` hit goes to `get_master`. `get_release` with that id asks
+for another record.
 
 `search_video` removes results that have a music genre. When none stays, it asks
 again with `Stage & Screen`.
@@ -47,7 +52,8 @@ again with `Stage & Screen`.
 ## Failures
 
 `search` and `search_video` **raise** on a network error or HTTP error status,
-including `429`. `get_release` returns `None` on these errors.
+including `429`. On these errors `get_release` and `get_master` return `None`,
+and `get_master_versions` returns `[]`.
 
 ## Models
 

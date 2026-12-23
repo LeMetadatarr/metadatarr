@@ -75,5 +75,8 @@ if hits:
 A network error or HTTP error status gives `[]` or `None`. See
 [a fallback chain](../recipes.md#provider-fallback-chain) to try both instances.
 
+The public instances give no guarantee of service. For serious use, run your own
+instance.
+
 ---
 [← Prev](arr-metadata.md) · [Home](../index.md) · [Next →](openlibrary.md)

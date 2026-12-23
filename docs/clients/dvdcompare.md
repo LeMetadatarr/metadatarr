@@ -44,6 +44,10 @@ raises `ValueError`.
 `releases`, `disc_format`, `region`, `country`, `label`, `release_date`,
 `runtime_minutes`, `aspect_ratio`.
 
+The client leaves `disc_format`, `region`, `country`, `label`, `release_date`,
+`runtime_minutes` and `aspect_ratio` empty: read `releases` and `cut_runtimes`.
+It cuts `version_differences` at 800 characters.
+
 `DVDCompareRelease` is one regional release: `release_id`, `disc_format`,
 `region`, `country`, `distributor`, `edition_name`, `aspect_ratio`,
 `picture_format`, `case_type`, `soundtrack`, `subtitles`, `extras`, `notes`.
@@ -63,6 +67,9 @@ The resolver provider `dvdcompare` reads `version` and looks for these words.
 
 A cut wins over `remaster`. The variant stays unset when the text names more
 than one cut, holds `multiple`, or holds no word of the table.
+
+A search result has no `version`, so the resolver provider `dvdcompare` sets no
+`VariantKind`.
 
 ---
 [← Prev](bluray-com.md) · [Home](../index.md) · [Next →](discogs.md)
