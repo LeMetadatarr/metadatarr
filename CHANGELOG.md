@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.0a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.7a1...1.0.0a1)
+
+**Breaking changes:**
+
+- build!: require Python 3.11 or later [\#140](https://github.com/LeMetadatarr/metadatarr/pull/140) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.26.7a1](https://github.com/LeMetadatarr/metadatarr/tree/0.26.7a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.6a1...0.26.7a1)
@@ -504,10 +512,6 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.7.0a1...0.7.0a2)
 
-**Merged pull requests:**
-
-- refactor: one provider module per pymal capability [\#31](https://github.com/LeMetadatarr/metadatarr/pull/31) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.7.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.7.0a1) (2026-08-03)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.6.1a1...0.7.0a1)
@@ -559,10 +563,6 @@
 ## [0.5.1a3](https://github.com/LeMetadatarr/metadatarr/tree/0.5.1a3) (2026-07-30)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.5.1a2...0.5.1a3)
-
-**Merged pull requests:**
-
-- docs: rewrite README in Simplified Technical English [\#32](https://github.com/LeMetadatarr/metadatarr/pull/32) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.5.1a2](https://github.com/LeMetadatarr/metadatarr/tree/0.5.1a2) (2026-06-27)
 
