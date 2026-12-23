@@ -33,6 +33,7 @@ All are optional. The providers that need no key work without them.
 | `DISCOGS_TOKEN` | raises the request limit of the Discogs provider |
 | `METADATARR_HTTP_CACHE` | directory for the on-disk HTTP response cache (default: unset = no cache) |
 | `METADATARR_HTTP_CACHE_TTL` | cache TTL in seconds (default 86400. `0` = no expiry). Also the `max-age` the API sends |
+| `METADATARR_ROOT_PATH` | the path under which a reverse proxy publishes the server, such as `/metadatarr` (see [Subpath](#subpath)). Unset = the domain root |
 | `METADATARR_API_KEYS` | comma-separated API keys. Unset = no authentication |
 | `METADATARR_AUTH_EXEMPT` | comma-separated CIDRs that need no key and are not rate limited. `private` = loopback, RFC 1918, 100.64.0.0/10 (Tailscale), IPv6 ULA and link-local |
 | `METADATARR_RATE_LIMIT` | requests per minute per API key (per client address when keys are off). Unset or `0` = no limit |
@@ -45,9 +46,9 @@ All are optional. The providers that need no key work without them.
 | `METADATARR_OFFLINE_DIR` | directory of the SQLite files the [offline layer](offline.md) reads. Unset = layer off |
 | `METADATARR_OFFLINE_MAX_AGE` | seconds after which an offline set counts as stale and live providers are asked (default 2592000. `0` = never) |
 
-A malformed `METADATARR_AUTH_EXEMPT`, `METADATARR_RATE_LIMIT`, `METADATARR_RATE_LIMIT_BURST` or `METADATARR_MAX_UPLOAD_BYTES` stops the server at start-up with a message that names the variable. A burst or an upload cap of 0 or below is refused too.
+A malformed `METADATARR_AUTH_EXEMPT`, `METADATARR_RATE_LIMIT`, `METADATARR_RATE_LIMIT_BURST` or `METADATARR_MAX_UPLOAD_BYTES` stops the server at start-up with a message that names the variable. A burst or an upload cap of 0 or below is refused too, and so is a `METADATARR_ROOT_PATH` that does not start with `/` or is not ASCII.
 
-A malformed `METADATARR_HTTP_CACHE_TTL` or `METADATARR_CATALOG_*` value logs a warning, and the default applies. A malformed `METADATARR_OFFLINE_MAX_AGE` makes requests fail.
+A malformed `METADATARR_HTTP_CACHE_TTL` or `METADATARR_CATALOG_*` value logs a warning, and the default applies. A `METADATARR_OFFLINE_MAX_AGE`, `METADATARR_OFFLINE_GAP` or `METADATARR_OFFLINE_MIN_FREE` value that cannot be used logs a warning, and the default applies.
 
 The [offline layer](offline.md#settings) has more variables.
 
@@ -120,7 +121,7 @@ Lookup responses carry an `ETag` and `Cache-Control: max-age` equal to the
 provider cache TTL (`private` when API keys are on). A result produced while
 a provider failed is sent with `no-cache`. Add `?refresh=1` to skip the
 provider and HTTP caches for one request. The fresh result replaces the
-cached one. `/enrich` and the title search of `/candidates` do not report failures, so their answers always carry `max-age`. The lookup, credits and person routes have their own in-memory
+cached one. The bodies of `/enrich` and `/candidates` have no field for failures. These routes name the providers that failed in the `X-Metadatarr-Provider-Errors` header: one `provider:stage:type` for each, comma-separated, without control characters, percent-encoded where it is not ASCII, and cut at 2000 characters with a count of the rest. Such an answer is not cacheable. The lookup, credits and person routes have their own in-memory
 cache and error codes, described in [catalog.md](catalog.md).
 
 ## Access control
@@ -153,6 +154,14 @@ proxy's address must not be exempt (an exempt network that contains it
 exempts everyone), and an address-keyed limit is shared by all clients: use
 API keys there. The same holds for Docker's published ports, where the peer is the
 bridge gateway.
+
+## Subpath
+
+To publish the server under a path such as `example.com/metadatarr/`, set
+`METADATARR_ROOT_PATH=/metadatarr`. The proxy must strip that prefix before it
+forwards a request, as Caddy's `handle_path /metadatarr/*` does. `metadatarr serve`
+gives the path to uvicorn. With your own uvicorn, use `--root-path`.
+`/healthz` and `/static/` need no key under the path too.
 
 ---
 [← Prev](webui.md) · [Home](index.md) · [Next →](transport.md)

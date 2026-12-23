@@ -20,6 +20,7 @@ USER_AGENT = f"metadatarr/{__version__} (+https://github.com/LeMetadatarr/metada
 MAX_BODY_BYTES = 8 * 1024 * 1024
 
 _SESSION = None
+_DISCOGS_TOKEN_SESSION = None
 
 #: Seconds between two AniList requests: its limit is 30 a minute.
 ANILIST_INTERVAL = 2.0
@@ -45,13 +46,24 @@ def _session():
     return _SESSION
 
 
+def _discogs_token_session():
+    """The session of requests with a Discogs token, which has its own limit of
+    60 a minute, whatever a client without one set for the shared limit."""
+    global _DISCOGS_TOKEN_SESSION
+    if _DISCOGS_TOKEN_SESSION is None:
+        _DISCOGS_TOKEN_SESSION = make_session(allowances={"api.discogs.com": 1.0})
+    return _DISCOGS_TOKEN_SESSION
+
+
 def send(method: str, url: str, *, params: Optional[Dict[str, Any]] = None,
          json_body: Any = None, headers: Optional[Dict[str, str]] = None,
          timeout: float = 10.0, limit: int = MAX_BODY_BYTES) -> Tuple[int, bytes, Dict[str, str]]:
     """Perform one request and return ``(status, body, headers)``; the body is cut at ``limit`` bytes."""
     hdrs = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     hdrs.update(headers or {})
-    with _session().request(method, url, params=params, json=json_body, headers=hdrs,
+    keyed = hdrs.get("Authorization", "").startswith("Discogs token=")
+    session = _discogs_token_session() if keyed else _session()
+    with session.request(method, url, params=params, json=json_body, headers=hdrs,
                             timeout=timeout, stream=True) as resp:
         body = bytearray()
         for chunk in resp.iter_content(65536):
