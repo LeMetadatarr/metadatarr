@@ -53,10 +53,11 @@ def _infer_variant(version: Optional[str]) -> Optional[VariantKind]:
     if not version:
         return None
     v = version.lower()
-    for keyword, kind in _VARIANT_MAP.items():
-        if keyword in v:
-            return kind
-    return None
+    kinds = [kind for keyword, kind in _VARIANT_MAP.items() if keyword in v]
+    cuts = [k for k in kinds if k != VariantKind.REMASTERED]
+    if "multiple" in v or len(cuts) > 1:  # no single cut to name
+        return None
+    return kinds[0] if kinds else None
 
 
 def _infer_picture_format(*texts: Optional[str]) -> Optional[PictureFormat]:
