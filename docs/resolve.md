@@ -745,6 +745,10 @@ a mapping entry which also declares `soundcloud_user_id`, the consolidated
 `ExternalIds` will contain both: even though Bandcamp knows nothing about
 SoundCloud.
 
+To correct a wrong live identifier, set `override = true` in the entry of the
+mapping file, or pass `override=True` to `add_mapping()`. The values of that
+entry then win over the live ones. The default is `false`.
+
 An identifier that one role's entry adds can match an entry of a later role.
 Each check is a dictionary lookup, so the size of the mapping file has little
 effect on the time.  `python examples/bench_mappings.py` measures the step
