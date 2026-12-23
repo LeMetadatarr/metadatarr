@@ -38,7 +38,7 @@ import hashlib
 
 from mediavocab.models.signals import Signals
 
-from metadatarr.transport import cache_bypassed
+from metadatarr.transport import cache_bypassed, collect_failures
 
 if TYPE_CHECKING:
     from metadatarr.resolve.base import MetadataProvider, ProviderMatch
@@ -111,10 +111,12 @@ def cached_lookup(provider: "MetadataProvider",
         return None
     if hit is not None:
         return hit  # cached ProviderMatch
-    result = provider.lookup(signals)
-    # A raising lookup unwinds before this line, so failures are never cached
-    # and the caller (the fan-out trap) sees the exception.
-    _CACHE.put(key, result if result is not None else _MISS)
+    with collect_failures() as failed:
+        result = provider.lookup(signals)
+    # A raising call unwinds before this line, and a call that caught a
+    # failure names it in ``failed``: neither answer is cached.
+    if not failed:
+        _CACHE.put(key, result if result is not None else _MISS)
     return result
 
 
@@ -130,8 +132,10 @@ def cached_candidates(provider: "MetadataProvider",
     if found is None:
         # A raising provider unwinds here, so failures are never cached and
         # the caller (the fan-out trap) sees the exception.
-        found = tuple(provider.lookup_candidates(signals) or ())
-        _CACHE.put(key, found)
+        with collect_failures() as failed:
+            found = tuple(provider.lookup_candidates(signals) or ())
+        if not failed:
+            _CACHE.put(key, found)
     return list(found)
 
 
@@ -153,8 +157,10 @@ def cached_enrich(provider: "MetadataProvider",
         return None
     if hit is not None:
         return hit  # cached ExternalIds
-    result = provider.enrich(external_ids)
-    # A raising enrich unwinds before this line, so failures are never cached
-    # and the caller (the fan-out trap) sees the exception.
-    _CACHE.put(key, result if result is not None else _MISS)
+    with collect_failures() as failed:
+        result = provider.enrich(external_ids)
+    # A raising call unwinds before this line, and a call that caught a
+    # failure names it in ``failed``: neither answer is cached.
+    if not failed:
+        _CACHE.put(key, result if result is not None else _MISS)
     return result

@@ -16,6 +16,7 @@ from mediavocab.models.signals import Signals
 from mediavocab.taxonomy import GENRE_ANIME, GENRE_MANGA
 from metadatarr.resolve.base import ProviderMatch
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.pymal")
 
@@ -34,6 +35,7 @@ def _arm_enrich(mal_id: int) -> ExternalIds:
         from pymal.arm import get_ids, to_external_ids
         return to_external_ids(get_ids(mal_id))
     except Exception as exc:
+        report_failure(exc)
         LOG.warning("ARM enrich failed for mal_id=%s: %s", mal_id, exc)
         return ExternalIds()
 
@@ -45,6 +47,7 @@ def _arm_enrich_any(external_ids: ExternalIds) -> ExternalIds:
         data = enrich_external_ids(external_ids)
         return to_external_ids(data) if data else ExternalIds()
     except Exception as exc:
+        report_failure(exc)
         LOG.warning("ARM bidirectional enrich failed: %s", exc)
         return ExternalIds()
 

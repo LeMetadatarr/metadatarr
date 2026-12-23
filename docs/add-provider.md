@@ -26,6 +26,7 @@ from mediavocab import MediaType, PlaybackType, Signals, ExternalIds
 from mediavocab.models.signals import match_quality
 from mediavocab.taxonomy import GENRE_ANIME
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+from metadatarr.transport import report_failure
 
 import logging
 LOG = logging.getLogger("metadatarr.resolve.providers.mycat")
@@ -45,9 +46,11 @@ class MyCatalogueProvider(MetadataProvider):
         try:
             hit = _search_upstream(signals.title)        # your HTTP call
         except requests.RequestException as exc:
+            report_failure(exc)
             LOG.warning("mycat lookup failed query=%r: %s", signals.title, exc)
             return None
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             LOG.exception("mycat lookup unexpected error query=%r", signals.title)
             return None
         if hit is None:
@@ -154,6 +157,10 @@ This is the error contract: the whole resolver is silent-failure by design:
 - **Swallow, log, return `None`** on any error. Catch `requests.RequestException`
   with a `LOG.warning(... query=...)`, catch unexpected `Exception` with a final
   `LOG.exception(...)`, return `None` either way.
+- In each of those `except` blocks, call
+  `metadatarr.transport.report_failure(exc)`. The resolver then does not cache
+  the empty answer and lists the failure in `provider_errors`. A 404 is an
+  answer, and `report_failure` ignores it. Do the same in `enrich()`.
 - Never let an exception escape: one flaky provider must not break a fan-out
   that touches a dozen others.
 
@@ -191,9 +198,9 @@ a non-`KNOWN_GENRES` genre string, so a stray literal fails CI.
 - `lookup_candidates(signals) -> List[ProviderMatch]`: override when the
   upstream API can cheaply rank multiple candidates and you want `consolidate()`
   to pick across providers (namesake bands, ambiguous people). Default wraps
-  `lookup()`. Unlike `lookup()`, let an upstream failure raise here. The
-  resolver records it in `provider_errors` and asks again on the next call. A
-  failure returned as `[]` is cached as "no match".
+  `lookup()`. Let an upstream failure raise here, or pass it to
+  `report_failure()` where you catch it. The resolver records it in
+  `provider_errors` and asks again on the next call.
 - `list_variants(external_ids, signals) -> List[ProviderEntity]`: return
   release/cut/edition entities when `signals.include_variants=True`. Default
   `[]`.

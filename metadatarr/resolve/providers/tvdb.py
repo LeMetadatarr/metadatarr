@@ -18,6 +18,7 @@ from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.tvdb")
 _BASE = "https://api4.thetvdb.com/v4"
@@ -45,6 +46,7 @@ def _authenticate() -> Optional[str]:
         _token = resp.json()["data"]["token"]
         return _token
     except Exception as exc:
+        report_failure(exc)
         LOG.warning("TVDB authentication failed: %s", exc)
         _token = None
         return None
@@ -84,6 +86,7 @@ class TVDBProvider(MetadataProvider):
             resp.raise_for_status()
             return resp.json().get("data") or []
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("TVDB search failed: %s", exc)
             return None
 
@@ -93,6 +96,7 @@ class TVDBProvider(MetadataProvider):
         try:
             results = self._search(signals.title)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("TVDB lookup error: %s", exc)
             return None
 

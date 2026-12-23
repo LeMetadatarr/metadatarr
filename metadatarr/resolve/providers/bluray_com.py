@@ -17,6 +17,7 @@ from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, match_quality
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.bluray_com")
 
@@ -37,6 +38,7 @@ class BlurayComProvider(MetadataProvider):
         try:
             hits = self._client.search(signals.title)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("blu-ray.com search failed: %s", exc)
             return None
 

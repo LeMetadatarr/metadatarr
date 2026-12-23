@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any, List, Optional
 
 from metadatarr.models import AudioDBAlbum, AudioDBArtist, AudioDBTrack
-from metadatarr.transport import make_session
+from metadatarr.transport import make_session, report_failure
 
 BASE = "https://www.theaudiodb.com/api/v1/json/123"
 
@@ -24,7 +24,8 @@ class AudioDBClient:
             r = self._session.get(f"{BASE}/{path}", params=params, timeout=10)
             r.raise_for_status()
             data = r.json()
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             return {}
         return data if isinstance(data, dict) else {}
 

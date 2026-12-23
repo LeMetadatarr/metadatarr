@@ -29,6 +29,7 @@ from metadatarr.resolve.providers._pymal_common import (
     _pymal_client_factory,
     _relations_from_anime,
 )
+from metadatarr.transport import report_failure
 
 
 class PymalAnimeProvider(ScraperBackedProvider):
@@ -44,6 +45,7 @@ class PymalAnimeProvider(ScraperBackedProvider):
         try:
             results = self._client.search_anime(signals.title)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("pymal_anime search failed: %s", exc)
             return None
         if not results:
@@ -74,6 +76,7 @@ class PymalAnimeProvider(ScraperBackedProvider):
             import pymal as _pymal
             anime = _pymal.get_anime(mal_id)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("pymal_anime enrich_full failed: %s", exc)
             return None
 
@@ -134,6 +137,7 @@ def lookup_by_imdb(imdb_id: str, year: Optional[int] = None) -> Optional[Provide
         from pymal.arm import get_ids_from_imdb
         data = get_ids_from_imdb(imdb_id)
     except Exception as exc:
+        report_failure(exc)
         LOG.warning("lookup_by_imdb: arm.get_ids_from_imdb failed: %s", exc)
         return None
 

@@ -21,6 +21,7 @@ from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, match_quality
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.annas_archive")
 
@@ -46,6 +47,7 @@ class AnnasArchiveProvider(MetadataProvider):
         try:
             results = self._client.search(signals.title)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("annas_archive search failed: %s", exc)
             return None
 

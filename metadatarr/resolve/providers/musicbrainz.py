@@ -8,7 +8,7 @@ import requests
 
 from metadatarr.version import __version__
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
-from metadatarr.transport import make_session
+from metadatarr.transport import make_session, report_failure
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
@@ -98,6 +98,7 @@ class MusicBrainzProvider(MetadataProvider):
         try:
             recordings = self._search(signals)
         except requests.RequestException as e:
+            report_failure(e)
             LOG.warning("MusicBrainz lookup failed: %s", e)
             return None
         if not recordings:
@@ -152,6 +153,7 @@ class MusicBrainzProvider(MetadataProvider):
             resp.raise_for_status()
             return resp.json()
         except requests.RequestException as e:
+            report_failure(e)
             LOG.warning("MusicBrainz %s fetch failed: %s", kind, e)
             return None
 
@@ -224,6 +226,7 @@ class MusicBrainzProvider(MetadataProvider):
             resp.raise_for_status()
             releases = resp.json().get("releases") or []
         except requests.RequestException as e:
+            report_failure(e)
             LOG.warning("MusicBrainz release-group expand failed: %s", e)
             return []
         out = []

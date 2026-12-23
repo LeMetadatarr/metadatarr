@@ -78,6 +78,35 @@ def cache_bypassed() -> bool:
     return _BYPASS.get()
 
 
+# the failed requests of the lookup that runs; follows the same threads as _BYPASS
+_FAILURES = contextvars.ContextVar("metadatarr_failures", default=None)
+
+
+def report_failure(exc: Exception) -> None:
+    """Call this where a failed request becomes an empty answer: the answer is
+    then not cached, and the failure shows in ``provider_errors``. A 404 is an
+    answer."""
+    # the HTTP errors of requests and of curl_cffi both carry the response
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    failures = _FAILURES.get()
+    if failures is not None and status != 404:
+        failures.append(exc)
+
+
+@contextlib.contextmanager
+def collect_failures() -> Iterator[list]:
+    """The failures that :func:`report_failure` records inside this block. An
+    enclosing block gets them too."""
+    outer, failures = _FAILURES.get(), []
+    token = _FAILURES.set(failures)
+    try:
+        yield failures
+    finally:
+        _FAILURES.reset(token)
+        if outer is not None:
+            outer.extend(failures)
+
+
 def _ttl_from_env() -> Optional[int]:
     """Configured cache TTL in seconds; ``None`` means no expiry."""
     ttl_raw = os.environ.get("METADATARR_HTTP_CACHE_TTL", str(_DEFAULT_TTL)).strip()

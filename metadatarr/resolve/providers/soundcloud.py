@@ -28,6 +28,7 @@ from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.soundcloud")
 
@@ -66,9 +67,11 @@ class SoundCloudProvider(ScraperBackedProvider):
         try:
             hits = list(self._client.search_tracks(query))
         except requests.RequestException as exc:
+            report_failure(exc)
             LOG.warning("soundcloud search failed query=%r: %s", query, exc)
             return None
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             LOG.exception("soundcloud search unexpected error query=%r", query)
             return None
 
@@ -179,6 +182,7 @@ class SoundCloudProvider(ScraperBackedProvider):
             try:
                 user = self._client.resolve_user(artist_url)
             except Exception as exc:
+                report_failure(exc)
                 LOG.debug("soundcloud resolve_user failed: %s", exc)
                 user = None
             if user is not None and user.get("user_id") is not None:
@@ -193,6 +197,7 @@ class SoundCloudProvider(ScraperBackedProvider):
             except AttributeError:
                 track = None
             except Exception as exc:
+                report_failure(exc)
                 LOG.debug("soundcloud resolve_track failed: %s", exc)
                 track = None
             if track is not None:

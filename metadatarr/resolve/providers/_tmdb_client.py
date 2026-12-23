@@ -7,7 +7,7 @@ from typing import Any, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict
 
-from metadatarr.transport import make_session
+from metadatarr.transport import make_session, report_failure
 
 BASE = "https://api.themoviedb.org/3"
 
@@ -41,7 +41,8 @@ class TMDBClient:
             r = self._session.get(f"{BASE}{path}", params={**params, "api_key": self.api_key}, timeout=20)
             r.raise_for_status()
             data = r.json()
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             return None
         return data if isinstance(data, dict) else None
 

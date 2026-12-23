@@ -30,7 +30,7 @@ import requests
 from metadatarr.client import fetchable_url
 from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
-from metadatarr.transport import make_session
+from metadatarr.transport import make_session, report_failure
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals
@@ -98,7 +98,8 @@ def confirm_track_url(url: str, *, timeout: float = 10.0) -> bool:
         return False
     try:
         resp = _SESSION.head(url, allow_redirects=True, timeout=timeout)
-    except requests.RequestException:
+    except requests.RequestException as exc:
+        report_failure(exc)
         return False
     return 200 <= resp.status_code < 400
 
@@ -123,9 +124,11 @@ class BandcampProvider(ScraperBackedProvider):
         try:
             hits = list(self._client.search_tracks(query))
         except requests.RequestException as exc:
+            report_failure(exc)
             LOG.warning("bandcamp search failed query=%r: %s", query, exc)
             return None
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             LOG.exception("bandcamp search unexpected error query=%r", query)
             return None
 
@@ -249,6 +252,7 @@ class BandcampProvider(ScraperBackedProvider):
                 a = BandcampArtist.from_url(artist_url)
                 band_id = getattr(a, "band_id", None)
             except Exception as exc:
+                report_failure(exc)
                 LOG.debug("bandcamp artist from_url failed: %s", exc)
                 band_id = None
             if band_id:
@@ -259,6 +263,7 @@ class BandcampProvider(ScraperBackedProvider):
                 from py_bandcamp import BandcampTrack  # noqa: WPS433
                 t = BandcampTrack.from_url(track_url)
             except Exception as exc:
+                report_failure(exc)
                 LOG.warning("bandcamp track from_url failed: %s", exc)
                 t = None
             if t is not None:
@@ -274,6 +279,7 @@ class BandcampProvider(ScraperBackedProvider):
                 from py_bandcamp import BandcampAlbum  # noqa: WPS433
                 a = BandcampAlbum.from_url(album_url)
             except Exception as exc:
+                report_failure(exc)
                 LOG.warning("bandcamp album from_url failed: %s", exc)
                 a = None
             if a is not None:

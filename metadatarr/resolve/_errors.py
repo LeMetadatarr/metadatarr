@@ -19,6 +19,8 @@ from typing import List, Optional
 
 from pydantic import BaseModel
 
+from metadatarr.transport import collect_failures
+
 LOG = logging.getLogger("metadatarr.resolve")
 
 _MAX_MESSAGE = 500
@@ -63,9 +65,14 @@ class trap(AbstractContextManager):
         self.sink = sink
 
     def __enter__(self) -> "trap":
+        self._collecting = collect_failures()
+        self._failures = self._collecting.__enter__()
         return self
 
     def __exit__(self, exc_type, exc, tb) -> bool:
+        self._collecting.__exit__(None, None, None)
+        for failure in self._failures:  # logged where it was caught
+            self._record(self.stage, failure)
         if exc is None:
             return False
         if not isinstance(exc, Exception):
@@ -76,6 +83,10 @@ class trap(AbstractContextManager):
         stage = getattr(exc, "_metadatarr_stage", self.stage)
         LOG.warning("provider %s failed during %s: %s",
                     self.provider_name, stage, exc)
+        self._record(stage, exc)
+        return True
+
+    def _record(self, stage: str, exc: Exception) -> None:
         if self.sink is not None:
             self.sink.append(ProviderError(
                 provider=self.provider_name,
@@ -83,4 +94,3 @@ class trap(AbstractContextManager):
                 error_type=exc.__class__.__name__,
                 message=str(exc)[:_MAX_MESSAGE],
             ))
-        return True

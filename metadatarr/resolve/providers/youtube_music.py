@@ -35,6 +35,7 @@ from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.youtube_music")
 
@@ -93,6 +94,7 @@ class YouTubeMusicProvider(MetadataProvider):
             query = f"{signals.artist} {signals.title}" if signals.artist else signals.title
             results = list(search_yt_music(query, as_dict=True))
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("youtube_music search failed: %s", exc)
             return None
 

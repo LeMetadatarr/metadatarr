@@ -21,6 +21,7 @@ from metadatarr.resolve.providers._pymal_common import (
     _manga_card_to_match,
     _relations_from_manga,
 )
+from metadatarr.transport import report_failure
 
 
 class PymalMangaProvider(ScraperBackedProvider):
@@ -36,6 +37,7 @@ class PymalMangaProvider(ScraperBackedProvider):
         try:
             results = self._client.search_manga(signals.title)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("pymal_manga search failed: %s", exc)
             return None
         if not results:
@@ -62,6 +64,7 @@ class PymalMangaProvider(ScraperBackedProvider):
             import pymal as _pymal
             manga = _pymal.get_manga(mal_id)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("pymal_manga enrich_full failed: %s", exc)
             return None
 

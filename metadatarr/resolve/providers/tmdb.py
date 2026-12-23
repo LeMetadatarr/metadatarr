@@ -22,6 +22,7 @@ from metadatarr.resolve.providers._tmdb_client import TMDBClient
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.tmdb")
 
@@ -59,6 +60,7 @@ class TMDBProvider(MetadataProvider):
         try:
             match = client.best_match(signals.title, signals.year)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("TMDB search failed: %s", exc)
             return None
 
