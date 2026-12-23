@@ -1,5 +1,8 @@
 """A provider outage is not cached as "no match" (issue 120): the failed
 answer is kept for a short time only, with its failure."""
+import sys
+from types import SimpleNamespace
+
 import pytest
 import requests
 from mediavocab import Signals
@@ -100,7 +103,9 @@ def test_a_failed_answer_is_kept_for_a_short_time_only(name, clock):
 
 
 @pytest.mark.parametrize("name", RAISING)
-def test_a_raising_provider_is_asked_again(name, clock):
+def test_a_raising_provider_is_asked_again(name, clock, monkeypatch):
+    # the pymal providers call the module, not their client
+    monkeypatch.setitem(sys.modules, "pymal", SimpleNamespace(search_anime=down, search_manga=down))
     provider = _provider(name)
     for _ in range(2):
         answer, errors, sent = _ask(provider, name)
