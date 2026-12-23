@@ -158,9 +158,9 @@ This is the error contract: the whole resolver is silent-failure by design:
   with a `LOG.warning(... query=...)`, catch unexpected `Exception` with a final
   `LOG.exception(...)`, return `None` either way.
 - In each of those `except` blocks, call
-  `metadatarr.transport.report_failure(exc)`. The resolver then does not cache
-  the empty answer and lists the failure in `provider_errors`. A 404 is an
-  answer, and `report_failure` ignores it. Do the same in `enrich()`.
+  `metadatarr.transport.report_failure(exc)`. The resolver then keeps the empty
+  answer for 60 seconds only and lists the failure in `provider_errors`. A 404
+  is an answer, and `report_failure` ignores it. Do the same in `enrich()`.
 - Never let an exception escape: one flaky provider must not break a fan-out
   that touches a dozen others.
 
@@ -200,7 +200,8 @@ a non-`KNOWN_GENRES` genre string, so a stray literal fails CI.
   to pick across providers (namesake bands, ambiguous people). Default wraps
   `lookup()`. Let an upstream failure raise here, or pass it to
   `report_failure()` where you catch it. The resolver records it in
-  `provider_errors` and asks again on the next call.
+  `provider_errors`. It asks again on the next call after a raise, and after 60
+  seconds for a reported failure.
 - `list_variants(external_ids, signals) -> List[ProviderEntity]`: return
   release/cut/edition entities when `signals.include_variants=True`. Default
   `[]`.

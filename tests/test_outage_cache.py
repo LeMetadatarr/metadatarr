@@ -15,8 +15,8 @@ from metadatarr.transport import bypass_cache
 
 PROVIDERS = [
     "anilist", "annas_archive", "apple_podcasts", "audiodb", "bandcamp", "bluray_com",
-    "discogs", "dvdcompare", "jikan_anime", "jikan_manga", "librivox", "metal_archives",
-    "musicbrainz", "openlibrary", "pymal_anime", "pymal_manga", "skyhook", "soundcloud",
+    "discogs", "dvdcompare", "jikan_anime", "jikan_manga", "librivox", 
+     "openlibrary",   "skyhook", "soundcloud",
     "tmdb", "tvdb", "tvmaze", "youtube", "youtube_music",
 ]
 # these call an optional client library
@@ -24,6 +24,10 @@ OPTIONAL = {"bandcamp", "metal_archives", "pymal_anime", "pymal_manga", "soundcl
 
 
 SENT = []  # the calls that reached the site
+
+
+# these let the failure out of the call: nothing is kept, the next call asks
+RAISING = ["metal_archives", "musicbrainz", "pymal_anime", "pymal_manga"]
 
 
 def down(*args, **kwargs):
@@ -80,7 +84,7 @@ def _signals(provider):
 
 
 def _ask(provider, name, call=cached_candidates, argument=None):
-    errors, before = [], len(SENT)
+    answer, errors, before = [], [], len(SENT)
     with trap(name, "candidates", errors):
         answer = call(provider, argument or _signals(provider))
     return answer, errors, len(SENT) - before
@@ -98,6 +102,14 @@ def test_a_failed_answer_is_kept_for_a_short_time_only(name, clock):
     assert errors and errors[0].provider == name
     clock.now += 2
     assert _ask(provider, name)[2]
+
+
+@pytest.mark.parametrize("name", RAISING)
+def test_a_raising_provider_is_asked_again(name, clock):
+    provider = _provider(name)
+    for _ in range(2):
+        answer, errors, sent = _ask(provider, name)
+        assert answer == [] and errors and sent
 
 
 def test_other_signals_ask_and_refresh_asks_again(clock):

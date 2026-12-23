@@ -239,7 +239,7 @@ class MetadataProvider(ABC):
         The resolver caches the answer, empty ones included. Let an upstream
         failure raise, or pass it to
         :func:`~metadatarr.transport.report_failure` where it is caught: the
-        resolver records it and asks again next time.
+        resolver records it and asks again later.
         """
         try:
             match = self.lookup(signals)

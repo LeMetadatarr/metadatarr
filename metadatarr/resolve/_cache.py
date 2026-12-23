@@ -16,8 +16,9 @@ Three key namespaces share one LRU instance:
 providers send the raw title and artist upstream, so "Song" and "Song (Live)"
 are different requests.
 
-Entries have no expiry. They stay until the LRU evicts them, ``clear()`` is
-called, or a bypassed call replaces them.
+Entries have no expiry, but an answer with a failed request is kept for
+:data:`FAILURE_TTL` seconds only. The others stay until the LRU evicts them,
+``clear()`` is called, or a bypassed call replaces them.
 
 The single-lookup and candidate namespaces are distinct, so a direct
 :func:`cached_lookup` call and a candidate fan-out may each store their own
@@ -35,10 +36,11 @@ from threading import Lock
 from typing import TYPE_CHECKING, Optional, Tuple
 
 import hashlib
+import time
 
 from mediavocab.models.signals import Signals
 
-from metadatarr.transport import cache_bypassed, collect_failures
+from metadatarr.transport import cache_bypassed, collect_failures, report_failure
 
 if TYPE_CHECKING:
     from metadatarr.resolve.base import MetadataProvider, ProviderMatch
@@ -49,6 +51,11 @@ if TYPE_CHECKING:
 _MISS = object()
 
 _DEFAULT_MAX = 1024
+
+# seconds that an answer with a failed request is kept: our number
+FAILURE_TTL = 60.0
+
+_now = time.monotonic
 
 
 class _LRU:
@@ -102,21 +109,46 @@ def cache() -> _LRU:
     return _CACHE
 
 
+class _Failed:
+    """An answer with a failed request, kept until :data:`FAILURE_TTL` ends."""
+
+    def __init__(self, value: object, failures: list) -> None:
+        for failure in failures:
+            failure.__traceback__ = None  # it would keep the frames alive
+        self.value, self.failures = value, failures
+        self.until = _now() + FAILURE_TTL
+
+
+def _recall(key: Tuple[str, str]):
+    """The cached value of *key*, or None. A kept failed answer reports its
+    failures again."""
+    entry = None if cache_bypassed() else _CACHE.get(key)
+    if not isinstance(entry, _Failed):
+        return entry
+    if _now() >= entry.until:
+        return None
+    for failure in entry.failures:
+        report_failure(failure)
+    return entry.value
+
+
+def _remember(key: Tuple[str, str], value: object, failures: list) -> None:
+    _CACHE.put(key, _Failed(value, failures) if failures else value)
+
+
 def cached_lookup(provider: "MetadataProvider",
                   signals: Signals) -> Optional["ProviderMatch"]:
     """Look up *signals* via *provider*, memoising both hits and misses."""
     key = (provider.name, signals.model_dump_json())
-    hit = None if cache_bypassed() else _CACHE.get(key)
+    hit = _recall(key)
     if hit is _MISS:
         return None
     if hit is not None:
         return hit  # cached ProviderMatch
     with collect_failures() as failed:
         result = provider.lookup(signals)
-    # A raising call unwinds before this line, and a call that caught a
-    # failure names it in ``failed``: neither answer is cached.
-    if not failed:
-        _CACHE.put(key, result if result is not None else _MISS)
+    # A raising call unwinds before this line: it is never cached.
+    _remember(key, result if result is not None else _MISS, failed)
     return result
 
 
@@ -128,14 +160,13 @@ def cached_candidates(provider: "MetadataProvider",
     that sorts or extends it leaves the cached one alone.
     """
     key = ("cand:" + provider.name, signals.model_dump_json())
-    found = None if cache_bypassed() else _CACHE.get(key)
+    found = _recall(key)
     if found is None:
         # A raising provider unwinds here, so failures are never cached and
         # the caller (the fan-out trap) sees the exception.
         with collect_failures() as failed:
             found = tuple(provider.lookup_candidates(signals) or ())
-        if not failed:
-            _CACHE.put(key, found)
+        _remember(key, found, failed)
     return list(found)
 
 
@@ -152,15 +183,13 @@ def cached_enrich(provider: "MetadataProvider",
     distinct ``"enrich:"``-prefixed key namespace so the two domains never
     collide."""
     key = ("enrich:" + provider.name, _external_ids_hash(external_ids))
-    hit = None if cache_bypassed() else _CACHE.get(key)
+    hit = _recall(key)
     if hit is _MISS:
         return None
     if hit is not None:
         return hit  # cached ExternalIds
     with collect_failures() as failed:
         result = provider.enrich(external_ids)
-    # A raising call unwinds before this line, and a call that caught a
-    # failure names it in ``failed``: neither answer is cached.
-    if not failed:
-        _CACHE.put(key, result if result is not None else _MISS)
+    # A raising call unwinds before this line: it is never cached.
+    _remember(key, result if result is not None else _MISS, failed)
     return result

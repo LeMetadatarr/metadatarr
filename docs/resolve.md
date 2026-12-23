@@ -487,7 +487,9 @@ Two things to know about how it runs:
   the provider name plus the whole `Signals` bag, with the raw title and
   artist: "Song" and "Song (Live)" are separate entries. Empty answers are
   cached too. A provider that raises is not cached: the next call asks it
-  again. Entries have no expiry. They stay until the cache is full (1024
+  again. An answer of a provider that caught a failed request is kept for 60
+  seconds (`FAILURE_TTL`), with the failure in `provider_errors`; then the
+  provider is asked again. Other entries have no expiry. They stay until the cache is full (1024
   entries, least recently used first out), `cache().clear()` runs, or a call
   inside `metadatarr.transport.bypass_cache()` replaces them. Inspect or clear
   the cache via `metadatarr.resolve._cache.cache()`.
