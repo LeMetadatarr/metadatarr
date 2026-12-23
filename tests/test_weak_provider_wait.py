@@ -79,3 +79,18 @@ def test_a_slow_catalogue_is_still_waited_for(providers):
     providers(Fake("youtube", weak=True), Fake("tmdb", delay=0.3))
     result, _ = _resolve("weak wait 5")
     assert [m.provider for m in result.accepted] == ["tmdb"]
+
+
+def test_a_weak_provider_that_timed_out_before_the_answer_is_listed(providers):
+    providers(Fake("youtube", weak=True, delay=30, timeout=0.2), Fake("tmdb", delay=0.6))
+    result, _ = _resolve("weak wait 6")
+    assert [m.provider for m in result.accepted] == ["tmdb"]
+    assert [(e.provider, e.error_type) for e in result.provider_errors] == [("youtube", "TimeoutError")]
+
+
+def test_a_skipped_weak_provider_is_logged_once(providers, caplog):
+    providers(Fake("youtube", weak=True, delay=30, timeout=5), Fake("tmdb"))
+    caplog.set_level("INFO", logger="metadatarr.resolve")
+    _resolve("weak wait 7")
+    assert [r.getMessage() for r in caplog.records if "youtube" in r.getMessage()] == [
+        "provider youtube not waited for: a catalogue answer is accepted"]
