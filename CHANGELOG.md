@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.7a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.7a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.6a1...1.0.7a1)
+
+**Merged pull requests:**
+
+- fix: do not wait for a weak provider beside a catalogue answer [\#149](https://github.com/LeMetadatarr/metadatarr/pull/149) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.6a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.6a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.5a1...1.0.6a1)
@@ -488,17 +496,9 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.10.0a4...0.10.0a5)
 
-**Merged pull requests:**
-
-- feat: migrate tidal scrapers + relocate HF utilities \(completes scraper migration\) [\#46](https://github.com/LeMetadatarr/metadatarr/pull/46) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.10.0a4](https://github.com/LeMetadatarr/metadatarr/tree/0.10.0a4) (2026-08-03)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.10.0a3...0.10.0a4)
-
-**Merged pull requests:**
-
-- feat: migrate scrapers batch 6 \(11 drug registries onto the engine\) [\#45](https://github.com/LeMetadatarr/metadatarr/pull/45) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.10.0a3](https://github.com/LeMetadatarr/metadatarr/tree/0.10.0a3) (2026-08-03)
 
