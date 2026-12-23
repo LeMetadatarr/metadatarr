@@ -22,18 +22,26 @@ from metadatarr.resolve.providers._tmdb_client import TMDBClient
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals
-from metadatarr.transport import report_failure
+from metadatarr.transport import _public_url, report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.tmdb")
 
 _session: Optional[CloudflareSession] = None
 
 
+class _MaskedSession(CloudflareSession):
+    def request(self, method, url, **kwargs):
+        response = super().request(method, url, **kwargs)
+        for reply in (*response.history, response):
+            reply.url = _public_url(reply.url)  # raise_for_status quotes it
+        return response
+
+
 def _http() -> CloudflareSession:
     """Shared anti-bot HTTP transport (curl_cffi impersonation by default)."""
     global _session
     if _session is None:
-        _session = CloudflareSession()
+        _session = _MaskedSession()
     return _session
 
 

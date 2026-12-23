@@ -19,7 +19,7 @@ from typing import List, Optional
 
 from pydantic import BaseModel
 
-from metadatarr.transport import collect_failures
+from metadatarr.transport import _public_url, collect_failures
 
 LOG = logging.getLogger("metadatarr.resolve")
 
@@ -43,7 +43,7 @@ class ProviderError(BaseModel):
     error_type: str
     """The exception class name (``exc.__class__.__name__``)."""
     message: str
-    """``str(exc)``, truncated to 500 characters."""
+    """``str(exc)`` with key parameters masked, truncated to 500 characters."""
 
 
 class trap(AbstractContextManager):
@@ -82,7 +82,7 @@ class trap(AbstractContextManager):
         # The default lookup_candidates() marks a failure of lookup() itself.
         stage = getattr(exc, "_metadatarr_stage", self.stage)
         LOG.warning("provider %s failed during %s: %s",
-                    self.provider_name, stage, exc)
+                    self.provider_name, stage, _public_url(str(exc)))
         self._record(stage, exc)
         return True
 
@@ -92,5 +92,5 @@ class trap(AbstractContextManager):
                 provider=self.provider_name,
                 stage=stage,
                 error_type=exc.__class__.__name__,
-                message=str(exc)[:_MAX_MESSAGE],
+                message=_public_url(str(exc))[:_MAX_MESSAGE],
             ))

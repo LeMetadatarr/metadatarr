@@ -19,6 +19,7 @@ from metadatarr.catalog.roles import normalise_role
 from metadatarr.catalog.shapes import (Credit, Extra, Item, Person, PersonDetails, extra_type, iso_date,
                                        merge_credits, year_of)
 from metadatarr.catalog.sources._util import as_int, ids, minutes, plain_text, video_url
+from metadatarr.transport import tmdb_auth
 
 API = "https://api.themoviedb.org/3"
 IMAGES = "https://image.tmdb.org/t/p/original"
@@ -124,7 +125,8 @@ class TMDBSource(CatalogSource):
 
     def _get(self, path: str, timeout: float, **params) -> Optional[dict]:
         key = os.environ.get("TMDB_API_KEY", "").strip()
-        data = _http.get_json(f"{API}{path}", params={"api_key": key, **params}, timeout=timeout)
+        auth, headers = tmdb_auth(key)
+        data = _http.get_json(f"{API}{path}", params={**auth, **params}, headers=headers, timeout=timeout)
         return data if isinstance(data, dict) else None
 
     def _id(self, scheme: str, value: str, kind: str, timeout: float) -> Optional[str]:

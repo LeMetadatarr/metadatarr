@@ -7,7 +7,7 @@ from typing import Any, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict
 
-from metadatarr.transport import make_session, report_failure
+from metadatarr.transport import make_session, report_failure, tmdb_auth
 
 BASE = "https://api.themoviedb.org/3"
 
@@ -37,8 +37,10 @@ class TMDBClient:
     def _get(self, path: str, **params: Any) -> Optional[dict]:
         if not self.api_key:
             return None
+        auth, headers = tmdb_auth(self.api_key)
         try:
-            r = self._session.get(f"{BASE}{path}", params={**params, "api_key": self.api_key}, timeout=20)
+            r = self._session.get(f"{BASE}{path}", params={**params, **auth}, timeout=20,
+                                  **({"headers": headers} if headers else {}))
             r.raise_for_status()
             data = r.json()
         except Exception as exc:

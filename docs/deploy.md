@@ -21,7 +21,7 @@ All optional — every keyless provider works out of the box.
 
 | Variable | Purpose |
 | --- | --- |
-| `TMDB_API_KEY` | enables the TMDB provider |
+| `TMDB_API_KEY` | enables the TMDB provider; a v3 key or a v4 token (the token goes in the `Authorization` header; a v3 key goes in the query and the debug log shows it as `***`) |
 | `TVDB_API_KEY` | enables the TheTVDB provider |
 | `DISCOGS_TOKEN` | enables the Discogs provider |
 | `METADATARR_HTTP_CACHE` | directory for the on-disk HTTP response cache (default: unset = no cache) |
