@@ -93,7 +93,7 @@ def cmd_tag_library(args: argparse.Namespace) -> int:
             renamed += 1
         elif r.rename_action == "would-rename":
             would_rename += 1
-        elif r.rename_action in ("skipped-unmatched", "skipped-exists"):
+        elif r.rename_action in ("skipped-unmatched", "skipped-exists", "skipped-no-number"):
             rename_skipped += 1
         if r.tags_written == "written":
             tags_written += 1
@@ -230,7 +230,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_tag.add_argument("--rename", action="store_true",
                        help="DESTRUCTIVE, opt-in: also rename/organize confidently-"
                             "matched media files (and their .nfo) to a clean "
-                            "'Title (Year) {tmdb-id}' convention. Off by default. "
+                            "'Title (Year) {tmdb-id}' convention, with '- SxxEyy' "
+                            "for an episode. Off by default. "
                             "Combine with --dry-run to preview without moving "
                             "anything. Never renames an unmatched file and never "
                             "overwrites an existing file at the target path.")
