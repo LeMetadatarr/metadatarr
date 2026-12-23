@@ -77,6 +77,10 @@ it:
 metadatarr watch --path /media/Movies --interval 600
 ```
 
+Each pass lists the files before it moves one, so it meets each file once. With
+`--rename`, a later pass reads a file again when its name holds no id, and
+writes its `.nfo` file again.
+
 ## Rename files
 
 `--rename` moves each matched file to a name made from its metadata. Preview the
@@ -138,7 +142,8 @@ metadatarr tag-library --path /media/Movies --undo-rename
 id that it knows into the tags of a matched music file. This changes the file and
 replaces the old values of these tags.
 `--backup-tags` saves the old tags to `<file>.origtags.json` before the first
-change.
+change. With `--rename`, that file moves with the media file, and
+`--undo-rename` moves it back. The tags stay as written.
 
 ## Identify one audio file
 
