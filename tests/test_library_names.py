@@ -24,6 +24,8 @@ class _Result:
 def offline(monkeypatch):
     monkeypatch.setattr(library, "_guessit", None)
     monkeypatch.setattr(library, "_ffprobe_tags", lambda path: {})
+    # a second run reads the id from the name and asks for the other ids
+    monkeypatch.setattr(library, "enrich", lambda ids, **kw: _Ids({k: v for k, v in ids.model_dump().items() if v}))
 
 
 def _match(monkeypatch, title, year, ids):
@@ -63,6 +65,8 @@ def test_the_name_of_an_episode_holds_its_number(tmp_path, monkeypatch, year, id
     library.tag_library(str(tmp_path), rename=True)
     assert _videos(tmp_path) == names
     assert [(tmp_path / n).read_bytes() for n in names] == [b"one", b"two"]
+    again = library.tag_library(str(tmp_path), rename=True)
+    assert _videos(tmp_path) == names, [r.renamed_to for r in again]
     library.undo_renames(str(tmp_path))
     assert _videos(tmp_path) == ["Bad.S01E01.mkv", "Bad.S01E02.mkv"]
 

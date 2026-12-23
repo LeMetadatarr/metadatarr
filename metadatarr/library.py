@@ -389,6 +389,12 @@ def _full_title_candidate(stem: str) -> Optional[str]:
     return _parse_video_filename(stem).title
 
 
+# The default episode name of ``build_rename_target``.
+_EPISODE_NAME_RE = re.compile(
+    r"^(?P<title>.+?)(?: \((?P<year>(?:19|20)\d\d)\))?(?P<id> \{tmdb-\d+\})?"
+    r" - S(?P<season>\d{2,})E(?P<episode>\d{2,})$")
+
+
 def extract_signals(file: LocalMediaFile, *, probe: bool = True) -> Signals:
     """Build a ``Signals`` bag describing *file* for metadatarr resolution.
 
@@ -405,7 +411,15 @@ def extract_signals(file: LocalMediaFile, *, probe: bool = True) -> Signals:
     """
     stem = file.path.stem
     if file.kind == "video":
-        signals = _guessit_video_signals(file.path)
+        own = _EPISODE_NAME_RE.match(stem)
+        if own and (own["year"] or own["id"]):
+            # read the name back whole, so a second run makes the same name
+            signals = Signals(
+                title=own["title"], year=int(own["year"]) if own["year"] else None,
+                season=int(own["season"]), episode=int(own["episode"]),
+                medium=MediaType.EPISODIC_SERIES)
+        else:
+            signals = _guessit_video_signals(file.path)
         if signals is None:
             signals = _parse_video_filename(stem)
         return _apply_ffprobe_overrides(signals, file.path) if probe else signals
