@@ -1,108 +1,68 @@
 # ArrMetadataClient
+<!-- agent-hint
+covers: series, films and artists from the Servarr proxies
+source: metadatarr/client.py, metadatarr/models.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: ../getting-started.md
+-->
 
-Wraps the three public Servarr metadata proxies: **Skyhook** (Sonarr / TV),
-**Servarr Movie API** (Radarr / movies), and **MusicInfo** (Lidarr / music).
-These are the same servers Sonarr/Radarr/Lidarr hit by default: no auth,
-no quota documented, but be polite.
+`ArrMetadataClient` reads the three metadata proxies that Sonarr, Radarr and
+Lidarr use. They need no key. You are responsible for their terms.
 
 ```python
 from metadatarr import ArrMetadataClient
-client = ArrMetadataClient()
+
+client = ArrMetadataClient(user_agent="my-app/1.0")
+print(sorted(client.endpoints))
 ```
 
-## Endpoints
-
-| Domain | Method | Returns | Upstream |
-|---|---|---|---|
-| TV | `search_series(term)` | `list[SonarrSeries]` | `GET skyhook.sonarr.tv/v1/tvdb/search/en/?term=` |
-| TV | `get_series_info(tvdb_id)` | `SonarrSeries \| None` | `GET skyhook.sonarr.tv/v1/tvdb/shows/en/{id}` |
-| Movies | `search_movie(term)` | `list[RadarrMovie]` | `GET radarrapi.servarr.com/v1/search?q=` |
-| Movies | `get_movie_info(tmdb_id)` | `RadarrMovie \| None` | `GET radarrapi.servarr.com/v1/movie/{id}` |
-
-| Domain | Method | Returns | Upstream |
-|---|---|---|---|
-| Music | `search_artist(term)` | `list[LidarrArtist]` | `GET api.lidarr.audio/api/v0.4/search?query=&type=artist` |
-| Music | `get_artist_info(mbid)` | `LidarrArtist \| None` | `GET api.lidarr.audio/api/v0.4/artist/{mbid}` |
-
-## TV (Sonarr / Skyhook)
-
-```python
-results = client.search_series("Severance")
-for s in results:
-    print(s.tvdb_id, s.title, s.year, s.overview[:60] if s.overview else "")
-
-# Fetch full record once you have the TVDB ID
-detail = client.get_series_info(371980)
+```text
+['lidarr', 'radarr', 'sonarr']
 ```
 
-`SonarrSeries` fields: `title`, `tvdb_id`, `year`, `overview`. Anything else
-returned by Skyhook is ignored: extend the model if you need more (see
-[Extending models](../models.md#extending-models)).
+## Methods
 
-## Movies (Radarr / Servarr Movie API)
+| Method | Returns | Request |
+|---|---|---|
+| `search_series(term)` | `list[SonarrSeries]` | `skyhook.sonarr.tv/v1/tvdb/search/en/?term=` |
+| `get_series_info(tvdb_id)` | `SonarrSeries` or `None` | `skyhook.sonarr.tv/v1/tvdb/shows/en/{id}` |
+| `search_movie(term)` | `list[RadarrMovie]` | `radarrapi.servarr.com/v1/search?q=` |
+| `get_movie_info(tmdb_id)` | `RadarrMovie` or `None` | `radarrapi.servarr.com/v1/movie/{id}` |
 
-```python
-movies = client.search_movie("Inception")
-for m in movies:
-    print(m.tmdb_id, m.title, m.year)
+| Method | Returns | Request |
+|---|---|---|
+| `search_artist(term)` | `list[LidarrArtist]` | `api.lidarr.audio/api/v0.4/search?query=&type=artist` |
+| `get_artist_info(mbid)` | `LidarrArtist` or `None` | `api.lidarr.audio/api/v0.4/artist/{mbid}` |
 
-inception = client.get_movie_info(27205)
-print(inception.overview)
+```py
+for show in client.search_series("Severance"):
+    print(show.tvdb_id, show.title, show.year)
+
+film = client.get_movie_info(27205)
+if film:
+    print(film.title, film.overview)
+
+for artist in client.search_artist("Daft Punk"):
+    print(artist.id, artist.name)
 ```
 
-`RadarrMovie` fields: `title`, `tmdb_id`, `year`, `overview`.
+## Models
 
-## Music (Lidarr / MusicInfo)
+- `SonarrSeries`: `title`, `tvdb_id`, `year`, `overview`.
+- `RadarrMovie`: `title`, `tmdb_id`, `year`, `overview`.
+- `LidarrArtist`: `id` (a MusicBrainz id), `name`, `title` (the same as `name`),
+  `overview`.
 
-```python
-artists = client.search_artist("Daft Punk")
-for a in artists:
-    print(a.id, a.name, (a.overview or "")[:80])
-```
+The models ignore other fields of the reply. See
+[Extend a model](../models.md#extending-models).
 
-`LidarrArtist` fields: `id` (MusicBrainz ID, a string UUID), `name`, `title`
-(alias of name), `overview`.
+## Failures
 
-> Warning: Lidarr's response can wrap the artist inside an `Artist` envelope or
-> return it flat depending on the endpoint. The model uses `AliasPath` to
-> handle both: you always read `artist.name` regardless.
-
-## Customising
-
-```python
-client = ArrMetadataClient(user_agent="my-app/2.0 (+https://example.org)")
-```
-
-Pass a meaningful `User-Agent`. The Servarr operators run these as a public
-service for the *arr ecosystem, identifying yourself helps them spot abuse
-versus legitimate use.
-
-The base URLs are public attributes: `client.endpoints["sonarr"]` etc.: and
-you can monkey-patch them if a provider migrates or you self-host a mirror.
-
-## Internals
-
-All requests go through `_get(url, params)`:
-
-```python
-response = requests.get(url, headers=self.headers, params=params, timeout=10)
-response.raise_for_status()
-return response.json()
-```
-
-On exception it returns `[]` for endpoints whose URL contains `"search"` and
-`{}` otherwise. The list/dict choice means model validation can run uniformly
-without extra null checks at the call site.
-
-## Caveats
-
-- **No retries.** A flaky DNS lookup will give you an empty result. Wrap with
-  `tenacity` or your retry library of choice if you care.
-- **TVDB-only for series, TMDB-only for movies.** If you need IMDb, MAL, AniDB
-  or other IDs you'll need to chain to those services yourself.
-- **Lidarr's MusicInfo is the most volatile** of the three, expect occasional
-  schema drift. Open an issue if you see a real upstream change that the
-  `AliasChoices` doesn't already cover.
+A network error, an HTTP error status or a bad JSON body gives `[]` from a search
+and `None` from a get, with a warning in the log. A request has a timeout of 10
+seconds. The client does not try again. `client.endpoints` holds the base URLs,
+and you can change them for your own mirror.
 
 ---
-[← Prev](../library.md) · [Home](../index.md) · [BookInfoClient →](bookinfo.md)
+[← Prev](../library.md) · [Home](../index.md) · [Next →](bookinfo.md)
