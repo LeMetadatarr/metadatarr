@@ -409,7 +409,7 @@ _EPISODES_RE = re.compile(r"[Ss](\d{4}|\d{1,2})((?:[ ._-]?[EeXx]\d{1,3}|-\d{1,3}
 _YEAR_FIRST_RE = re.compile(r"(?<!\d)((?:19|20)\d\d)([ ._-]?)(\d\d)\2(\d\d)(?!\d)")
 _YEAR_LAST_RE = re.compile(r"(?<!\d)(\d\d)([ ._-])(\d\d)\2((?:19|20)\d\d)(?!\d)")
 # The name says itself that a number of four digits is a season.
-_SEASON_MARKER_RE = re.compile(r"(?i)s\d{4}[ ._-]?e\d|\d{4}x\d{1,3}(?!\d)")
+_SEASON_MARKER_RE = re.compile(r"(?i)s\d{4}[ ._-]?e\d|(?:19|20)\d\dx\d{1,2}(?!\d)")
 
 
 def _sure_date(stem: str) -> Optional[str]:
