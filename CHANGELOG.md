@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.8a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.8a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.7a1...1.0.8a1)
+
+**Merged pull requests:**
+
+- fix: match an 11-letter title, use --min-confidence and write the m4a album [\#158](https://github.com/LeMetadatarr/metadatarr/pull/158) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.7a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.7a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.6a1...1.0.7a1)
@@ -480,17 +488,9 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.11.0a1...0.11.0a2)
 
-**Merged pull requests:**
-
-- chore: remove relocated scraper subsystem \(metadatarr = pure resolver\) [\#47](https://github.com/LeMetadatarr/metadatarr/pull/47) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.11.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.11.0a1) (2026-08-04)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.10.0a5...0.11.0a1)
-
-**Merged pull requests:**
-
-- feat: resolver consumes extracted query clients \(full extraction\) [\#48](https://github.com/LeMetadatarr/metadatarr/pull/48) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.10.0a5](https://github.com/LeMetadatarr/metadatarr/tree/0.10.0a5) (2026-08-03)
 
