@@ -93,7 +93,7 @@ def cmd_tag_library(args: argparse.Namespace) -> int:
             renamed += 1
         elif r.rename_action == "would-rename":
             would_rename += 1
-        elif r.rename_action in ("skipped-unmatched", "skipped-exists"):
+        elif r.rename_action in ("skipped-unmatched", "skipped-exists", "skipped-no-number"):
             rename_skipped += 1
         if r.tags_written == "written":
             tags_written += 1

@@ -389,10 +389,50 @@ def _full_title_candidate(stem: str) -> Optional[str]:
     return _parse_video_filename(stem).title
 
 
-# The default episode name of ``build_rename_target``.
-_EPISODE_NAME_RE = re.compile(
-    r"^(?P<title>.+?)(?: \((?P<year>(?:19|20)\d\d)\))?(?P<id> \{tmdb-\d+\})?"
-    r" - S(?P<season>\d{2,})E(?P<episode>\d{2,})$")
+# A name that ``build_rename_target`` wrote with a TMDB id.
+_OWN_NAME_RE = re.compile(
+    r"^(?P<title>.+?)(?: \((?P<year>(?:19|20)\d\d)\))? \{tmdb-\d+\}"
+    r"(?: - (?P<number>S(?P<season>\d{2,})E(?P<episode>\d{2,})(?P<more>(?:-?E\d{2,})*)"
+    r"|\d{4}-\d\d-\d\d))?$")
+_DATED_NAME_RE = re.compile(r" - (?:19|20)\d\d-\d\d-\d\d$")
+# For the number of an episode when guessit does not give one.
+_EPISODES_RE = re.compile(r"[Ss](\d{1,2})((?:[ ._-]?[EeXx]\d{1,3}|-\d{1,3}(?![0-9A-Za-z]))+)")
+_DATE_RE = re.compile(r"(?<!\d)((?:19|20)\d\d)[ ._-](\d\d)[ ._-](\d\d)(?!\d)")
+
+
+def _episode_number(path: Path, signals: Signals) -> Optional[str]:
+    """What the new name of an episode says about which one it is: ``S01E02``,
+    ``S01E01-E02`` or the date of a daily show. ``None`` when *path* gives
+    neither."""
+    own = _OWN_NAME_RE.match(path.stem)
+    if own and own["number"]:
+        return own["number"]
+    guess: Dict[str, Any] = {}
+    if _guessit is not None:
+        try:
+            guess = _guessit.guessit(path.name)
+        except Exception:
+            LOG.exception("guessit failed on %s", path)
+    season, episode = guess.get("season"), guess.get("episode")
+    if not (isinstance(season, int) and episode is not None):
+        m = _EPISODES_RE.search(path.stem)
+        if m:
+            season, episode = int(m[1]), [int(n) for n in re.findall(r"\d+", m[2])]
+            if "-" in m[2]:
+                episode = list(range(min(episode), max(episode) + 1))
+    if not (isinstance(season, int) and episode is not None):
+        date = _DATE_RE.search(path.stem)
+        if date:
+            return "-".join(date.groups())
+        season, episode = signals.season, signals.episode
+    if season is None or episode is None:
+        return None
+    first, *rest = sorted(set(episode if isinstance(episode, list) else [episode]))
+    if rest and rest == list(range(first + 1, rest[-1] + 1)):
+        more = f"-E{rest[-1]:02d}"
+    else:
+        more = "".join(f"E{n:02d}" for n in rest)
+    return f"S{season:02d}E{first:02d}{more}"
 
 
 def extract_signals(file: LocalMediaFile, *, probe: bool = True) -> Signals:
@@ -411,17 +451,21 @@ def extract_signals(file: LocalMediaFile, *, probe: bool = True) -> Signals:
     """
     stem = file.path.stem
     if file.kind == "video":
-        own = _EPISODE_NAME_RE.match(stem)
-        if own and (own["year"] or own["id"]):
-            # read the name back whole, so a second run makes the same name
+        own = _OWN_NAME_RE.match(stem)
+        if own:
+            # read the name back whole: guessit cuts a title at " - "
+            episodic = own["number"] is not None
             signals = Signals(
                 title=own["title"], year=int(own["year"]) if own["year"] else None,
-                season=int(own["season"]), episode=int(own["episode"]),
-                medium=MediaType.EPISODIC_SERIES)
+                season=int(own["season"]) if own["season"] else None,
+                episode=int(own["episode"]) if own["episode"] and not own["more"] else None,
+                medium=MediaType.EPISODIC_SERIES if episodic else MediaType.MOVIE)
         else:
             signals = _guessit_video_signals(file.path)
-        if signals is None:
-            signals = _parse_video_filename(stem)
+            if signals is None:
+                signals = _parse_video_filename(stem)
+            if _DATED_NAME_RE.search(stem):  # guessit: a film, when it has a year too
+                signals = signals.model_copy(update={"medium": MediaType.EPISODIC_SERIES})
         return _apply_ffprobe_overrides(signals, file.path) if probe else signals
 
     signals = _mutagen_music_signals(file.path) if probe else None
@@ -607,7 +651,7 @@ class TagResult:
     # --rename outcome — always present, "off" when the feature isn't enabled.
     rename_action: Literal[
         "off", "renamed", "would-rename", "skipped-unmatched",
-        "skipped-exists", "error",
+        "skipped-exists", "skipped-no-number", "error",
     ] = "off"
     renamed_to: Optional[Path] = None
     # --write-tags outcome — always present, "off" when the feature isn't
@@ -817,14 +861,15 @@ def _tmdb_id_from_external_ids(external_ids: Optional[Dict[str, Any]]) -> Option
 
 def build_rename_target(*, signals: Signals, media_kind: str,
                         external_ids: Optional[Dict[str, Any]],
-                        ext: str, pattern: Optional[str] = None) -> str:
+                        ext: str, pattern: Optional[str] = None,
+                        number: Optional[str] = None) -> str:
     """Build a sanitized target basename (incl. leading ``.``-extension).
 
     Built-in patterns, keyed by *media_kind* (Radarr/Jellyfin conventions):
 
     - ``movie``:    ``Title (Year) {tmdb-ID}.ext`` — ID omitted if unknown.
     - ``episodic``: ``Title (Year) {tmdb-ID} - SxxEyy.ext``, each part
-                    omitted when unknown.
+                    omitted when unknown. *number* replaces ``SxxEyy``.
     - ``music``:    ``Artist - Title.ext``.
 
     *pattern*, when given, is a small ``{title}``/``{year}``/``{id}``/
@@ -862,17 +907,20 @@ def build_rename_target(*, signals: Signals, media_kind: str,
     year_part = f" ({year})" if year is not None else ""
     id_part = f" {{tmdb-{tmdb_id}}}" if tmdb_id is not None else ""
     base = f"{title}{year_part}{id_part}"
-    if media_kind == "episodic" and season is not None and episode is not None:
-        base += f" - S{season:02d}E{episode:02d}"
+    if number is None and season is not None and episode is not None:
+        number = f"S{season:02d}E{episode:02d}"
+    if media_kind == "episodic" and number:
+        base += f" - {number}"
     return f"{_sanitize_name_component(base)}{ext}"
 
 
 def _plan_rename_target(*, path: Path, signals: Signals, media_kind: str,
                         external_ids: Optional[Dict[str, Any]],
-                        pattern: Optional[str], folderize: bool) -> Path:
+                        pattern: Optional[str], folderize: bool,
+                        number: Optional[str] = None) -> Path:
     new_name = build_rename_target(
         signals=signals, media_kind=media_kind, external_ids=external_ids,
-        ext=path.suffix, pattern=pattern,
+        ext=path.suffix, pattern=pattern, number=number,
     )
     if folderize:
         folder_name = _sanitize_name_component(
@@ -948,10 +996,15 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
     if not matched:
         return "skipped-unmatched", None
 
+    number = None
+    if media_kind == "episodic" and not rename_pattern:
+        number = _episode_number(path, signals)
+        if number is None:  # a name without it would not say which episode this is
+            return "skipped-no-number", None
     target = _plan_rename_target(
         path=path, signals=signals, media_kind=media_kind,
         external_ids=external_ids, pattern=rename_pattern,
-        folderize=rename_folder,
+        folderize=rename_folder, number=number,
     )
 
     # already correctly named/placed — nothing to move.
@@ -1049,6 +1102,8 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
 
     - Only a CONFIDENT match (``matched=True``) is ever renamed — a
       filename-only guess never moves a file the run couldn't identify.
+    - An episode whose name gives no episode number and no date is not renamed
+      without a *rename_pattern* (``rename_action="skipped-no-number"``).
     - ``dry_run`` still applies: the planned rename is computed and
       reported via ``rename_action="would-rename"``/``renamed_to``, but
       nothing is moved.
@@ -1131,7 +1186,9 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
     # A "real" SxxEyy marker in the filename itself — never guessit's type
     # guess — is the only thing allowed to route a bare {tmdb-} tag to
     # tmdb_tv instead of the Radarr-convention default tmdb_movie.
-    is_true_episodic = bool(_SXXEXX_RE.search(file.path.stem))
+    # a dated name that this module wrote is an episode too
+    is_true_episodic = bool(_SXXEXX_RE.search(file.path.stem)
+                            or _DATED_NAME_RE.search(file.path.stem))
     seed_ids = extract_embedded_ids(str(file.path), is_true_episodic=is_true_episodic)
     if seed_ids is None and file.kind == "video":
         # No id in the filename — Radarr/Jellyfin sometimes stamp one into
@@ -1287,15 +1344,19 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                          tags_written=tags_written, tags_note=tags_note)
 
     def _do_rename(nfo_path_for_rename: Optional[Path]) -> "tuple[str, Optional[Path]]":
+        nonlocal note
         if not rename:
             return "off", None
-        return _apply_rename(
+        outcome = _apply_rename(
             path=file.path, nfo_path=nfo_path_for_rename, matched=matched,
             signals=signals, media_kind=media_kind, external_ids=external_ids,
             dry_run=dry_run, rename_pattern=rename_pattern,
             rename_folder=rename_folder, journal_path=rename_journal,
             planned=planned_renames,
         )
+        if outcome[0] == "skipped-no-number":
+            note = f"{note or 'matched'}; not renamed: no episode number or date in the name"
+        return outcome
 
     def _do_write_tags() -> "tuple[str, str]":
         if not write_tags:
