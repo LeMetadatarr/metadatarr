@@ -162,16 +162,32 @@ def _public_url(url: str) -> str:
     return _SECRET_PARAM.sub(r"\1***", url)
 
 
+# written after a complete purge, so later processes do not read every entry again
+_PURGED_MARKER = ".secrets-purged"
+
+
 @lru_cache(maxsize=None)
 def _purge_secrets(directory: Path) -> None:
-    """Delete the entries of *directory* that hold a URL with a credential."""
+    """Once for each cache directory, delete the entries that hold a URL with a
+    credential. A purge that does not finish runs again in the next process."""
+    marker = directory / _PURGED_MARKER
+    if marker.exists():
+        return
+    complete = True
     for path in directory.glob("*.json"):
         try:
             entry = json.loads(path.read_text(encoding="utf-8"))
             if "content_b64" in entry and _public_url(entry["url"]) != entry["url"]:
-                path.unlink()
-        except Exception:  # not an entry of this cache, or unreadable
+                path.unlink(missing_ok=True)
+        except OSError:
+            complete = False
+        except (ValueError, KeyError, TypeError):  # not an entry of this cache
             continue
+    if complete:
+        try:
+            marker.touch()
+        except OSError:  # a read-only directory
+            pass
 
 
 # ---------------------------------------------------------------------------
@@ -215,12 +231,12 @@ class DiskCache:
         self.directory = directory
         self.ttl = ttl  # None = no expiry
         self.directory.mkdir(parents=True, exist_ok=True)
-        _purge_secrets(self.directory)
 
     def _path(self, key: str) -> Path:
         return self.directory / f"{key}.json"
 
     def get(self, method: str, url: str, body: Optional[bytes]) -> Optional[requests.Response]:
+        _purge_secrets(self.directory)
         path = self._path(_cache_key(method, url, body))
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -245,6 +261,7 @@ class DiskCache:
 
     def store(self, method: str, url: str, body: Optional[bytes],
               response: requests.Response) -> None:
+        _purge_secrets(self.directory)
         path = self._path(_cache_key(method, url, body))
         try:
             entry = {
@@ -303,16 +320,29 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
 
         cacheable = self._cache is not None and request.method.upper() in ("GET", "HEAD")
         if not cacheable:
-            return super().send(request, **kwargs)
+            return self._send_masked(request, **kwargs)
 
         hit = None if cache_bypassed() else self._cache.get(
             request.method, request.url, request.body)
         if hit is not None:
             return hit
         LOG.debug("http_cache MISS %s", _public_url(request.url))
-        response = super().send(request, **kwargs)
+        response = self._send_masked(request, **kwargs)
         if response.status_code == 200:
             self._cache.store(request.method, request.url, request.body, response)
+        return response
+
+    def _send_masked(self, request, **kwargs):
+        """Send, with no credential in the URL of an error or of the response,
+        which ``raise_for_status`` quotes."""
+        try:
+            response = super().send(request, **kwargs)
+        except requests.RequestException as exc:
+            text = str(exc)
+            if _public_url(text) == text:
+                raise
+            raise type(exc)(_public_url(text), request=exc.request) from None
+        response.url = _public_url(response.url)
         return response
 
 
