@@ -1,4 +1,11 @@
 # Adding a provider
+<!-- agent-hint
+covers: the steps to write and ship a resolver provider
+source: metadatarr/resolve/base.py, metadatarr/resolve/providers/
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: providers.md, testing.md
+-->
 
 A *provider* is a small adapter that, given a [`Signals`](resolve.md) bag,
 returns a `ProviderMatch` with whatever cross-references it could resolve from
@@ -20,6 +27,7 @@ check, and you implement only `_lookup()`. See
 [Optional-client providers](#optional-client-providers-scraperbackedprovider).
 
 ```python
+import requests
 from typing import ClassVar, Optional, Set
 
 from mediavocab import MediaType, PlaybackType, Signals, ExternalIds
@@ -75,7 +83,7 @@ A provider that wraps an optional third-party client subclasses
 and the availability and medium checks in `lookup()`. You set `client_factory` and
 implement `_lookup()`:
 
-```python
+```py
 from metadatarr.resolve import ScraperBackedProvider
 
 
@@ -119,11 +127,12 @@ class MyCatalogueProvider(ScraperBackedProvider):
 |---|---|---|
 | `name` | **yes** | Unique key in the registry. `register()` raises if empty. |
 | `media` | no | Which `MediaType` values you serve. Empty set = no restriction. |
-| `playback_type` | no | Which `PlaybackType` values (`AUDIO`/`VIDEO`/`INTERACTIVE`/`TEXT`/`UNKNOWN`). Lets a `MediaType.GENERIC` query route to you by modality. |
+| `playback_type` | no | Which `PlaybackType` values (`AUDIO`/`VIDEO`/`PAGED`/`INTERACTIVE`/`UNKNOWN`). Lets a `MediaType.GENERIC` query route to you by modality. |
 | `genre_filter` | no | Genre tags (from `mediavocab.taxonomy`). Anime/manga gating uses this, **not** a fake `MediaType.ANIME`. |
 
-A provider matches a request when **all three** gates pass (each gate is a
-no-op if its set is empty). See `MetadataProvider.matches()` in
+A provider matches a request when **all three** gates pass. An empty set is no
+gate. A provider with a `genre_filter` passes only when the request has one of
+its genres. See `MetadataProvider.matches()` in
 [`resolve/base.py`](../metadatarr/resolve/base.py).
 
 ### 2. `is_available()` → `bool`
@@ -275,7 +284,7 @@ the plugin is skipped.
 metadatarr loads plugins once, after the built-in providers, when
 `metadatarr.resolve.providers` is first imported. The loader imports the
 module, or calls the callable, and expects it to call `register()` for each
-provider it ships. Plugin providers use the same routing (`media`, `modality`,
+provider it ships. Plugin providers use the same routing (`media`, `playback_type`,
 `genre_filter`), availability checks and error contract as built-ins.
 
 A plugin that fails to import or raises (including `SystemExit`) is logged at
@@ -296,4 +305,4 @@ See [testing.md](testing.md) for the offline-fixture / mocked-HTTP pattern and
 the parametrized per-provider smoke test every provider must pass.
 
 ---
-[← Troubleshooting](troubleshooting.md) · [Home](index.md) · [Testing providers →](testing.md)
+[← Prev](troubleshooting.md) · [Home](index.md) · [Next →](testing.md)
