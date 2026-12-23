@@ -164,6 +164,7 @@ def _public_url(url: str) -> str:
 
 # written after a complete purge, so later processes do not read every entry again
 _PURGED_MARKER = ".secrets-purged"
+_ENTRY_NAME = re.compile(r"[0-9a-f]{40}")  # the name of a cache entry
 
 
 @lru_cache(maxsize=None)
@@ -176,13 +177,17 @@ def _purge_secrets(directory: Path) -> None:
     complete = True
     for path in directory.glob("*.json"):
         try:
-            entry = json.loads(path.read_text(encoding="utf-8"))
-            if "content_b64" in entry and _public_url(entry["url"]) != entry["url"]:
+            try:
+                entry = json.loads(path.read_text(encoding="utf-8"))
+                stale = "content_b64" in entry and _public_url(entry["url"]) != entry["url"]
+            except ValueError:  # a cut entry may hold a key, and nothing can read it
+                stale = bool(_ENTRY_NAME.fullmatch(path.stem))
+            except (KeyError, TypeError):  # not an entry of this cache
+                continue
+            if stale:
                 path.unlink(missing_ok=True)
         except OSError:
             complete = False
-        except (ValueError, KeyError, TypeError):  # not an entry of this cache
-            continue
     if complete:
         try:
             marker.touch()

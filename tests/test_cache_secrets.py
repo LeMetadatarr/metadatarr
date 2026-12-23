@@ -123,3 +123,14 @@ def test_the_text_of_an_error_holds_no_key(monkeypatch, tmp_path, cached):
         session.get(URL, params={"api_key": KEY}).raise_for_status()
     for caught in (down, refused):
         assert "api_key=***" in str(caught.value) and KEY not in str(caught.value)
+
+
+@pytest.mark.parametrize("tail", [b'"content_b6', b'"x": "\xc3'], ids=["cut", "cut inside a character"])
+def test_a_cut_entry_is_deleted(tmp_path, tail):
+    cut = tmp_path / f"{'a' * 40}.json"
+    cut.write_bytes(f'{{"url": "{URL}?api_key={KEY}", '.encode() + tail)
+    other = tmp_path / "notes.json"
+    other.write_text("{")
+    DiskCache(tmp_path, None).get("GET", URL, None)
+    assert not cut.exists() and other.exists()
+    assert (tmp_path / ".secrets-purged").exists()
