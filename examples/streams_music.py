@@ -11,7 +11,7 @@ objects, one per platform.  The caller can then pick by ``platform`` or
 
 Platform coverage:
 
-    pip install metadatarr
+    uv pip install --prerelease=allow metadatarr
 
 SoundCloud, Bandcamp, and YouTube support are core dependencies, so a plain
 install already covers all of them.

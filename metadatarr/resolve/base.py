@@ -885,7 +885,8 @@ def enrich(external_ids: ExternalIds, *,
            medium: Optional[MediaType] = None,
            apply_maps: bool = True,
            max_workers: int = 8,
-           deadline: Optional[float] = DEFAULT_FANOUT_DEADLINE) -> ExternalIds:
+           deadline: Optional[float] = DEFAULT_FANOUT_DEADLINE,
+           sink: Optional[List[ProviderError]] = None) -> ExternalIds:
     """Given some IDs, derive more IDs by consulting every active provider.
 
     Each provider's :meth:`MetadataProvider.enrich` is called with
@@ -902,13 +903,16 @@ def enrich(external_ids: ExternalIds, *,
     - You have a TVDB id and want the IMDb id (via TVmaze's
       ``lookup_by_thetvdb``).
     - You have an ISBN and want the OpenLibrary OLID.
+
+    A provider that fails is left out; give a *sink* list to receive one
+    :class:`ProviderError` for each.
     """
     from metadatarr.offline import layer
     from metadatarr.resolve._cache import cached_enrich
 
     providers = active_providers(medium=medium)
     out = external_ids.model_copy(deep=True)
-    sink: List[ProviderError] = []
+    sink = [] if sink is None else sink
 
     def _call(p: "MetadataProvider") -> Optional[ExternalIds]:
         with trap(p.name, "enrich", sink):

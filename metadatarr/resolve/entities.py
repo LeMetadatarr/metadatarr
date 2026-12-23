@@ -254,15 +254,12 @@ def _dominant_external_id(ext: ExternalIds, role: EntityRole) -> Optional[str]:
 
 def allocate_entity_id(role: EntityRole, *, name: str = "",
                        external_ids: Optional[ExternalIds] = None) -> str:
-    """Deterministic entity id from external ids (preferred) or
-    normalized name + role.
+    """Deterministic entity id from the role and an external id (preferred)
+    or the normalized name.
 
-    When *external_ids* identify the entity unambiguously the role is
-    not mixed into the seed — the same authoritative ID always points
-    to the same person/group, even if they wear different hats on
-    different works. When we fall back to the name-based seed, *role*
-    is mixed in: two unrelated "John Smith" entries appearing in
-    DIRECTOR vs WRITER roles must not collapse to the same entity.
+    *role* is part of both seeds: one person gets a different id for each
+    role, and two "John Smith" entries in DIRECTOR and WRITER roles stay
+    apart. It also selects which external id identifies the entity.
     """
     ext = external_ids or ExternalIds()
     dom = _dominant_external_id(ext, role)

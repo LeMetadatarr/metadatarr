@@ -29,6 +29,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
+from urllib.parse import quote
 
 # Safe at module level: this module is only ever imported by
 # metadatarr.server.app.create_app(), which calls _require_fastapi() first.
@@ -174,6 +175,30 @@ def _cached_response(request: Request, payload: Any, *, config: ServerConfig,
     if request.method == "GET" and inm and _etag_matches(inm, etag):
         return Response(status_code=304, headers=headers)
     return Response(content=body, media_type="application/json", headers=headers)
+
+
+# A proxy refuses an answer whose headers pass its buffer (nginx: 4 or 8 KB in all).
+_MAX_ERROR_HEADER = 2000
+
+
+def _report_failures(response: Response, errors: List[ProviderError]) -> Response:
+    """Name the providers that failed, for an answer whose body has no field for them.
+
+    Each ``provider:stage:type`` is named once, without control characters and
+    percent-encoded where it is not ASCII. Names that pass the length limit are
+    counted instead."""
+    names = list(dict.fromkeys(
+        quote("".join(filter(str.isprintable, f"{e.provider}:{e.stage}:{e.error_type}")), safe=" :._-()[]/+")
+        for e in errors))
+    shown: List[str] = []
+    for name in names:
+        if len(", ".join(shown + [name])) > _MAX_ERROR_HEADER:
+            shown.append(f"+{len(names) - len(shown)} more")
+            break
+        shown.append(name)
+    if shown:
+        response.headers["X-Metadatarr-Provider-Errors"] = ", ".join(shown)
+    return response
 
 
 def _charge_batch(request: Request, items: int) -> None:
@@ -536,22 +561,23 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
             response = _cached_response(request, rows, config=config, degraded=bool(errors))
             if errors and not rows:
                 response.headers["Cache-Control"] = "no-store"
-            return response
+            return _report_failures(response, errors)
         if kind and not payload.get("medium"):
             payload["medium"] = KIND_MEDIUM[kind]
         signals = Signals(**payload)
+        errors = []
         try:
             with bypass_cache(refresh):
-                matches = run_candidates(signals, max_workers=body.max_workers)
+                matches = run_candidates(signals, max_workers=body.max_workers, sink=errors)
         except Exception:  # pragma: no cover - defensive
             LOG.exception("candidates failed")
             raise HTTPException(
                 status_code=500, detail="internal error during candidates") from None
         if kind:
-            return _cached_response(request, [
-                {**jsonable_encoder(m), **jsonable_encoder(SearchCandidate.from_match(m, kind))}
-                for m in matches], config=config)
-        return _cached_response(request, matches, config=config)
+            matches = [{**jsonable_encoder(m), **jsonable_encoder(SearchCandidate.from_match(m, kind))}
+                       for m in matches]
+        return _report_failures(
+            _cached_response(request, matches, config=config, degraded=bool(errors)), errors)
 
     @v1.post("/identify/video", response_model=VideoIdentifyResponse)
     def identify_video_endpoint(request: Request, body: VideoIdentifyRequest,
@@ -653,6 +679,7 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
             catalog.base.check_external_ids(body.external_ids)
         except catalog.InvalidId as e:
             return _error(422, "invalid id", message=str(e))
+        failed: List[ProviderError] = []
         try:
             with bypass_cache(refresh), offline.collect_origins() as served:
                 ids = run_enrich(
@@ -660,16 +687,17 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
                     medium=medium,
                     apply_maps=body.apply_maps,
                     max_workers=body.max_workers,
+                    sink=failed,
                 )
         except Exception:  # pragma: no cover - defensive
             LOG.exception("enrich failed")
             raise HTTPException(
                 status_code=500, detail="internal error during enrich") from None
-        response = _cached_response(request, ids, config=config)
+        response = _cached_response(request, ids, config=config, degraded=bool(failed))
         if offline.enabled():
             response.headers["X-Metadatarr-Origin"] = (
                 ", ".join(f"offline {o['dataset']}@{o['revision']}" for o in served) or "live")
-        return response
+        return _report_failures(response, failed)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):

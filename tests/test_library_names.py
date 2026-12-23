@@ -212,3 +212,71 @@ def test_a_name_that_this_module_did_not_write_is_read_by_guessit(monkeypatch, s
     signals = library.extract_signals(
         library.LocalMediaFile(path=library.Path(stem + ".mkv"), kind="video"), probe=False)
     assert (signals.title, signals.year) == ("Inception", 2010)
+
+
+@pytest.mark.parametrize("name, date", [
+    ("The.Daily.Show.20240306.mkv", "2024-03-06"),
+    ("The Daily Show 25.03.2024.mkv", "2024-03-25"),
+    ("The Daily Show 03-25-2024.mkv", "2024-03-25"),
+    ("The Daily Show 05.05.2024.mkv", "2024-05-05"),
+    ("The Daily Show (1996) - 25.03.2024.mkv", "2024-03-25"),
+])
+def test_a_date_with_one_reading_names_a_daily_episode(tmp_path, monkeypatch, name, date):
+    _catalogue(monkeypatch)
+    assert _three_runs(tmp_path, [name]) == [f"The Daily Show (1996) {{tmdb-2224}} - {date}.mkv"]
+
+
+@pytest.mark.parametrize("name", [
+    "The Daily Show 05.03.2024.mkv", "The Daily Show (1996) - 05.03.2024.mkv", "The Daily Show 03.05.2024.mkv",
+    "The Daily Show 03-06-24.mkv", "The Daily Show 24.03.07.mkv",
+])
+def test_a_date_with_two_readings_names_nothing(tmp_path, monkeypatch, name):
+    _catalogue(monkeypatch)
+    _file(tmp_path / name)
+    [result] = library.tag_library(str(tmp_path), rename=True)
+    assert result.rename_action == "skipped-no-number"
+    assert _videos(tmp_path) == [name]
+
+
+@pytest.mark.parametrize("pattern, renamed", [
+    (None, "MythBusters (2003) {tmdb-1428} - S2005E01.mkv"),
+    ("{title} S{season}E{episode}", "MythBusters S2005E01.mkv"),
+])
+def test_a_season_with_a_marker_of_its_own_can_be_a_year(tmp_path, monkeypatch, pattern, renamed):
+    _catalogue(monkeypatch)
+    monkeypatch.setitem(_YEARS, "mythbusters", (2003, 1428))
+    _file(tmp_path / "MythBusters.S2005E01.mkv")
+    [result] = library.tag_library(str(tmp_path), rename=True, rename_pattern=pattern)
+    assert result.renamed_to.name == renamed
+    nfo = result.renamed_to.with_suffix(".nfo").read_text()
+    assert "<season>2005</season>" in nfo and "<episode>1</episode>" in nfo
+
+
+@pytest.mark.parametrize("stem", [
+    "[Grp] Blade Runner 2049 (2017) {tmdb-335984}", "[Grp] Blade Runner 2049 (2017)",
+])
+def test_a_year_is_not_a_season(tmp_path, monkeypatch, stem):
+    _catalogue(monkeypatch)
+    _file(tmp_path / f"{stem}.mkv")
+    library.tag_library(str(tmp_path), rename=True)
+    [left] = _videos(tmp_path)
+    assert "S2017" not in left and "2049" in left
+
+
+@pytest.mark.parametrize("folder", [
+    "Inception (2010) {tmdb-27205}", "inception (2010)", "INCEPTION (2010) [tmdbid-27205]",
+])
+def test_the_folder_of_the_film_is_its_own(tmp_path, monkeypatch, folder):
+    _match(monkeypatch, "Inception", 2010, {"tmdb_movie": 27205})
+    assert _three_runs(tmp_path, [f"{folder}/Inception.2010.mkv"], rename_folder=True) == [
+        f"{folder}/Inception (2010) {{tmdb-27205}}.mkv"]
+
+
+def test_the_folder_of_another_id_is_not_its_own(tmp_path, monkeypatch):
+    _file(tmp_path / "Inception (2010) {tmdb-1}" / "Inception.2010.mkv")
+    monkeypatch.setattr(library, "_embedded_ids_from_tags", lambda *a, **kw: None)
+    monkeypatch.setattr(library, "extract_embedded_ids", lambda *a, **kw: None)
+    _match(monkeypatch, "Inception", 2010, {"tmdb_movie": 27205})
+    library.tag_library(str(tmp_path), rename=True, rename_folder=True)
+    assert _videos(tmp_path) == [
+        "Inception (2010) {tmdb-1}/Inception (2010)/Inception (2010) {tmdb-27205}.mkv"]

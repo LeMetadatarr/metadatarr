@@ -1,4 +1,11 @@
 # Looking things up by identifier
+<!-- agent-hint
+covers: lookup, credits and person by external id
+source: metadatarr/catalog/
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: extras-and-variants.md, deploy.md
+-->
 
 The resolver answers "what is this?" from a title. The catalogue routes answer
 "tell me about this id": the details of an item with its children one level
@@ -43,7 +50,7 @@ and `mal` to `series`, `isbn` to `book`, `librivox` to `audiobook`,
 `apple_podcasts` to `show`, and an Open Library id to `author` when it ends in
 `A` and to `book` otherwise. An IMDb id of a series needs `kind=series`.
 AniList knows whether an anime is a movie or a series, so without `kind` an
-AniList or MAL lookup answers with the kind AniList records; a `kind` given by
+AniList or MAL lookup answers with the kind AniList records. A `kind` given by
 the caller is kept.
 
 `truncated` is `true` when a provider stopped before the end of what its
@@ -52,7 +59,7 @@ catalogue holds, for instance at AniList's page limit (see below).
 `provider=` asks one provider only, by its name in `/providers`.
 
 A scheme names the catalogue, and the kind picks the record inside it: a TMDB
-id is a movie id for a movie and a TV id for a series; a MusicBrainz id is an
+id is a movie id for a movie and a TV id for a series. A MusicBrainz id is an
 artist, release-group or recording id for an artist, album or track.
 
 Two catalogues give a season no id of their own: Sonarr's proxy and TMDB. A
@@ -68,7 +75,7 @@ answers with the work under `openlibrary` and the edition under
 
 An item has `kind`, `title`, `sort_title`, `original_title`, `year`,
 `release_date` (ISO date), `runtime_min`, `overview` (plain text),
-`poster_url`, `position` (season, episode, track or chapter number; a track's
+`poster_url`, `position` (season, episode, track or chapter number. A track's
 position counts on across the discs of an album, and `extra.medium` and
 `extra.disc_position` give the disc and the place on it),
 `ext_ids` (scheme to value), `extra` (what only some providers know, such as
@@ -80,8 +87,8 @@ A person has `name`, `kind` (`person`, `group` or `company`), `ext_ids`,
 
 A credit has `person`, `role`, `character` (the part played, for actor and
 voice-actor credits), `position` (billing order within the role), `note` and,
-in a filmography, `item`. One person has one credit per role and character;
-the instruments of a musician or the chapters of a narrator are joined in the
+in a filmography, `item`. One person has one credit per role and character.
+The instruments of a musician or the chapters of a narrator are joined in the
 note.
 
 ## Roles
@@ -104,7 +111,7 @@ Creator" `adapted-from`, MusicBrainz's "producer" `producer-music` and its
 "instrument" and "vocal" `performer`. Any job about casting ("ADR Voice
 Casting", "Casting Director") is `casting`, and a voice or dub director is
 `audio-director`. A crew job is never read as `voice-actor` because it
-mentions a voice; only a cast entry is. A word outside the vocabulary is kept,
+mentions a voice. Only a cast entry is. A word outside the vocabulary is kept,
 lower-cased with hyphens (`key-animation`), because clients may add roles of
 their own. The table and the mapping are in `metadatarr.catalog.roles`.
 
@@ -117,18 +124,18 @@ a person question takes. `extras` and `variants` map a kind to the schemes of
 the routes in [Extras and variants](extras-and-variants.md). Empty tables
 mean the provider answers none of them. `search_kinds` lists the kinds the
 provider answers a candidates search for by name (see
-[deploy.md](deploy.md#searching-by-kind)); it is empty for the built-in
+[deploy.md](deploy.md#searching-by-kind)). It is empty for the built-in
 providers, which answer the title search of every media kind.
 
 | Provider | Lookup (and children) | Credits | Person |
 | --- | --- | --- | --- |
-| `skyhook` (Servarr proxies, no key) | movie by tmdb or imdb; collection by tmdb, with movies; series by tvdb, with seasons; season by tvdb, with episodes; artist by musicbrainz, with albums; album by musicbrainz, with tracks | movie by tmdb or imdb (cast with characters, crew, studio); series by tvdb (cast with characters, network) | no |
-| `tmdb` (needs `TMDB_API_KEY`) | movie by tmdb or imdb; collection, with movies; series by tmdb or imdb, with seasons; season by tmdb, with episodes | movie and series by tmdb or imdb (cast, crew, creators, networks, studios) | by tmdb or imdb, with movie and TV credits |
-| `tvmaze` (no key) | series by tvmaze, tvdb or imdb, with seasons; season by tvmaze, with episodes | series by tvmaze, tvdb or imdb (cast, voice and self roles, crew, network) | by tvmaze, with cast and crew credits |
-| `musicbrainz` (no key) | artist, with release groups; album (release group or release), with the tracks of one release; track (recording) | album (artist credit, release relationships, labels); track (artist credit, performers with instruments, producers, engineers, the work's writers and composers) | by musicbrainz, with release groups |
-| `anilist` (no key) | anime series or movie by anilist or mal; no children, as AniList lists no episodes | characters with voice actors in every language AniList has, staff, studios; at most 10 pages of 25 | by anilist (staff), with voice roles and staff roles; at most 10 pages of 25 each |
-| `openlibrary` (no key) | author, with works; book by work id, edition id or ISBN | book: authors, edition contributors, publishers | by openlibrary author id, with works |
-| `apple_podcasts` (no key) | show by its Apple id, with the episodes of its RSS feed | show: the feed's `podcast:person` tags; a feed without them gives its author as `creator` | no |
+| `skyhook` (Servarr proxies, no key) | movie by tmdb or imdb. Collection by tmdb, with movies. Series by tvdb, with seasons. Season by tvdb, with episodes. Artist by musicbrainz, with albums. Album by musicbrainz, with tracks | movie by tmdb or imdb (cast with characters, crew, studio). Series by tvdb (cast with characters, network) | no |
+| `tmdb` (needs `TMDB_API_KEY`) | movie by tmdb or imdb. Collection, with movies. Series by tmdb or imdb, with seasons. Season by tmdb, with episodes | movie and series by tmdb or imdb (cast, crew, creators, networks, studios) | by tmdb or imdb, with movie and TV credits |
+| `tvmaze` (no key) | series by tvmaze, tvdb or imdb, with seasons. Season by tvmaze, with episodes | series by tvmaze, tvdb or imdb (cast, voice and self roles, crew, network) | by tvmaze, with cast and crew credits |
+| `musicbrainz` (no key) | artist, with release groups. Album (release group or release), with the tracks of one release. Track (recording) | album (artist credit, release relationships, labels). Track (artist credit, performers with instruments, producers, engineers, the work's writers and composers) | by musicbrainz, with release groups |
+| `anilist` (no key) | anime series or movie by anilist or mal. No children, as AniList lists no episodes | characters with voice actors in every language AniList has, staff, studios. At most 10 pages of 25 | by anilist (staff), with voice roles and staff roles. At most 10 pages of 25 each |
+| `openlibrary` (no key) | author, with works. Book by work id, edition id or ISBN | book: authors, edition contributors, publishers | by openlibrary author id, with works |
+| `apple_podcasts` (no key) | show by its Apple id, with the episodes of its RSS feed | show: the feed's `podcast:person` tags. A feed without them gives its author as `creator` | no |
 | `librivox` (no key) | audiobook, with chapters | authors, translators, readers as narrators with the chapters each read | no |
 
 AniList answers 25 characters, staff or media per page and allows 30 requests
@@ -136,7 +143,7 @@ a minute, so metadatarr spaces its AniList requests two seconds apart. It reads
 at most 10 pages, and stops once 60% of the provider timeout has passed: with
 the default 10 seconds that is four pages, 100 entries per connection. An
 answer cut there has `truncated: true` and is cached like any other. A later
-page that fails, or that AniList refuses with 429, also ends the paging; the
+page that fails, or that AniList refuses with 429, also ends the paging. The
 answer keeps the pages read, has `truncated: true`, lists the failure under
 `errors`, and is neither cached nor sent as cacheable. After a 429, no AniList
 request is sent until its Retry-After has passed. A long-running series or a
@@ -147,12 +154,13 @@ using all of them for title resolves.
 
 An album's tracks come from one of its releases. The Servarr proxy picks an
 official release with the track count most official releases share, the
-earliest of those; MusicBrainz picks the earliest official release. The chosen
+earliest of those. MusicBrainz picks the earliest official release. The chosen
 release is named under `extra.release`.
 
 ## Errors
 
-A question that no available provider can answer is `501`
+A scheme that implies no kind needs `kind`: without it the answer is `422`
+"kind is required". A question that no available provider can answer is `501`
 `{"error": "not supported", "provider": …, "message": …}`, where `provider`
 is the provider named with `provider=` or `null`. This covers an unknown
 scheme, a kind a provider has no data for, and a provider whose key is not
@@ -164,20 +172,21 @@ provider failed, the answer is `502` `{"error": "upstream failed", …}`. A
 malformed question (an unknown kind, an empty value) is `422`
 `{"error": "invalid request", …}`, and an id its scheme cannot hold (a TMDB,
 TVDB, TVmaze, AniList, MAL, LibriVox or Apple id that is not a positive number
-in range, a season not named `<id>/<number>`) is `422` `{"error": "invalid id",
+in range, a season not named `<id>/<number>`, a malformed IMDb, MusicBrainz or
+Discogs id) is `422` `{"error": "invalid id",
 …}`, sent before any provider is asked.
 
 ## Failure isolation, timeouts and caching
 
 The providers that can answer are asked one after the other in a fixed
-priority order; the first that knows the id answers, and `providers` names it.
+priority order. The first that knows the id answers, and `providers` names it.
 A provider that fails or does not answer within its timeout is listed under
 `errors` with its name, the exception type and the message, and the next one
 is asked, so one provider being down never fails the request. A request URL
 inside an error message has its credential parameters masked.
 
 Answers are kept in memory for `METADATARR_CATALOG_CACHE_TTL` seconds (default
-3600), at most `METADATARR_CATALOG_CACHE_SIZE` of them (default 1000; `0`
+3600), at most `METADATARR_CATALOG_CACHE_SIZE` of them (default 1000. `0`
 turns the cache off). A "not found", a failure, and an answer given while a
 better provider failed are never kept. `METADATARR_CATALOG_TIMEOUT` is the
 time each provider gets (default 10 seconds).
@@ -215,15 +224,15 @@ ids alone, ids that no provider can look up are `501` and ids no catalogue
 knows are `404`.
 
 ```bash
-curl -s -X POST http://localhost:8487/api/v1/resolve \
+curl -s -X POST http://localhost:8000/api/v1/resolve \
   -H 'Content-Type: application/json' \
   -d '{"ids": {"imdb": "tt0133093"}, "kind": "movie"}'
 # → match.item.title "The Matrix", match.confidence 1.0, providers ["skyhook"]
 
-curl -s 'http://localhost:8487/api/v1/lookup?scheme=tvdb&value=81189/1&kind=season'
+curl -s 'http://localhost:8000/api/v1/lookup?scheme=tvdb&value=81189/1&kind=season'
 # → the first season of Breaking Bad with its episodes
 
-curl -s 'http://localhost:8487/api/v1/credits?scheme=anilist&value=1&kind=series'
+curl -s 'http://localhost:8000/api/v1/credits?scheme=anilist&value=1&kind=series'
 # → Cowboy Bebop's characters and voice actors, staff and studios
 ```
 
@@ -234,7 +243,9 @@ The unversioned `POST /resolve` keeps its original request model and refuses
 
 The same questions are available without the server:
 
-```python
+This call sends requests to the Servarr proxy or MusicBrainz.
+
+```py
 from metadatarr import catalog
 
 answer = catalog.ask("lookup", "musicbrainz", "b1392450-e666-3926-a536-22c65f834433", "album")
@@ -243,3 +254,6 @@ print(answer.value.title, [t.title for t in answer.value.children], answer.provi
 
 `catalog.ask` raises `catalog.NotSupported` when no available provider can
 answer and `ValueError` for a malformed question.
+
+---
+[← Prev](recipes.md) · [Home](index.md) · [Next →](extras-and-variants.md)

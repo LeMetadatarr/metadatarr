@@ -181,8 +181,10 @@ def _resolve_fragment(templates, request, *, title, artist, year, medium,
         kwargs["edition"] = edition
 
     signals = Signals(**kwargs)
-    matches = run_candidates(signals)
+    errors = []
+    matches = run_candidates(signals, sink=errors)
     result = consolidate(matches, signals)
+    result.provider_errors.extend(errors)
 
     return templates.TemplateResponse(
         request,

@@ -33,7 +33,7 @@ Tracks demoed:
 
 Run it::
 
-    pip install metadatarr
+    uv pip install --prerelease=allow metadatarr
     python examples/resolve_mapping_demo.py
 """
 from __future__ import annotations

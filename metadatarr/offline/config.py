@@ -8,10 +8,14 @@ read, because it also holds credentials.
 """
 from __future__ import annotations
 
+import logging
+import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import Callable, Mapping, Optional
+
+LOG = logging.getLogger(__name__)
 
 DEFAULT_MAX_AGE = 30 * 24 * 3600
 DEFAULT_GAP = 20.0
@@ -53,13 +57,27 @@ class OfflineConfig:
             raw = env.get(name, "").strip()
             return Path(raw).expanduser() if raw else None
 
+        def number(name: str, kind: type, default, usable: Callable = lambda value: True):
+            raw = env.get(name, "").strip()
+            if not raw:
+                return default
+            try:
+                value = kind(raw)
+            except ValueError:
+                value = None
+            if value is None or not usable(value):
+                LOG.warning("%s=%r cannot be used; the default %s applies", name, raw, default)
+                return default
+            return value
+
         cache = path("METADATARR_OFFLINE_CACHE_DIR")
         if cache is None and path("HF_HUB_CACHE") is not None:
             cache = path("HF_HUB_CACHE") / CACHE_SUBDIR
         return cls(
             data_dir=path("METADATARR_OFFLINE_DIR"),
             cache_dir=cache,
-            max_age=float(env.get("METADATARR_OFFLINE_MAX_AGE", "") or DEFAULT_MAX_AGE),
-            gap=float(env.get("METADATARR_OFFLINE_GAP", "") or DEFAULT_GAP),
-            min_free=int(env.get("METADATARR_OFFLINE_MIN_FREE", "") or DEFAULT_MIN_FREE),
+            max_age=number("METADATARR_OFFLINE_MAX_AGE", float, DEFAULT_MAX_AGE),
+            gap=number("METADATARR_OFFLINE_GAP", float, DEFAULT_GAP,
+                       lambda value: 0 <= value < math.inf),  # what time.sleep takes
+            min_free=number("METADATARR_OFFLINE_MIN_FREE", int, DEFAULT_MIN_FREE),
         )

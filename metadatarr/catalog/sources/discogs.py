@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Discogs: the videos listed on a release, as the album's extras. No key is
 needed; with ``DISCOGS_TOKEN`` set the requests carry it, as the resolver's
-Discogs client does. The shared transport spaces requests to api.discogs.com
-one second apart (60 a minute), with or without a token.
+Discogs client does. Requests with a token are spaced one second apart (60 a
+minute). Without one they keep the shared interval of api.discogs.com, which the
+resolver's client without a token raises to 2.5 seconds (25 a minute).
 
 Discogs gives a release's videos no type; they are the videos collectors link
 to the record (mostly its tracks on YouTube), so each is a ``music-video``

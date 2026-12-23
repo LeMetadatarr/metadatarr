@@ -4,21 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}metadatarr{% endblock %}</title>
-  <link rel="stylesheet" href="/static/app.css">
-  <script src="/static/htmx.min.js"></script>
+  <link rel="stylesheet" href="{{ root }}/static/app.css">
+  <script src="{{ root }}/static/htmx.min.js"></script>
 </head>
 <body>
   <div class="layout">
     <aside class="sidebar">
       <div class="brand"><span class="logo">🧩</span> metadatarr</div>
       <nav class="nav">
-        <a href="/" class="{% if active == 'resolve' %}active{% endif %}">Resolver Playground</a>
-        <a href="/ui/providers" class="{% if active == 'providers' %}active{% endif %}">Providers</a>
-        <a href="/ui/mappings" class="{% if active == 'mappings' %}active{% endif %}">Mappings</a>
+        <a href="{{ root }}/" class="{% if active == 'resolve' %}active{% endif %}">Resolver Playground</a>
+        <a href="{{ root }}/ui/providers" class="{% if active == 'providers' %}active{% endif %}">Providers</a>
+        <a href="{{ root }}/ui/mappings" class="{% if active == 'mappings' %}active{% endif %}">Mappings</a>
       </nav>
       <div class="sidebar-footer">
         <div class="health">
-          <span id="health-dot" class="health-dot" hx-get="/healthz" hx-trigger="load, every 30s" hx-swap="none"></span>
+          <span id="health-dot" class="health-dot" hx-get="{{ root }}/healthz" hx-trigger="load, every 30s" hx-swap="none"></span>
           <span>server</span>
         </div>
         <div>v{{ version }}</div>
@@ -34,6 +34,6 @@
       </main>
     </div>
   </div>
-  <script src="/static/app.js"></script>
+  <script src="{{ root }}/static/app.js"></script>
 </body>
 </html>

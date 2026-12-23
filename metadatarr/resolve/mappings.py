@@ -286,8 +286,11 @@ _ROLE_MAP: Dict[str, EntityRole] = {
 }
 
 
-def _parse_toml(data: dict) -> List[MappingEntry]:
+def _parse_toml(data: dict, source: object = "mappings") -> List[MappingEntry]:
     entries: List[MappingEntry] = []
+    for section in data:
+        if section not in _ROLE_MAP:
+            LOG.warning("%s: unknown section %r is ignored", source, section)
     for kind_key, role in _ROLE_MAP.items():
         for raw in data.get(kind_key, []):
             if not isinstance(raw, dict):
@@ -310,7 +313,7 @@ def _load_file(path: Path) -> List[MappingEntry]:
     try:
         with open(path, "rb") as fh:
             data = tomllib.load(fh)
-        return _parse_toml(data)
+        return _parse_toml(data, path)
     except Exception as exc:
         LOG.warning("ignoring malformed mappings file %s: %s", path, exc)
         return []

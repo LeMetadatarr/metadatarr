@@ -21,7 +21,7 @@ class _Ids:
 
 def _result(signals, ids, confidence=0.9):
     return types.SimpleNamespace(
-        signals=signals, external_ids=_Ids(ids),
+        signals=signals, external_ids=_Ids(ids), provider_errors=[],
         accepted=[types.SimpleNamespace(confidence=confidence)] if ids else [])
 
 
@@ -140,4 +140,39 @@ def test_a_plain_word_is_never_a_youtube_id(tmp_path, monkeypatch, name, ids, mi
     monkeypatch.setattr(library, "resolve", lambda signals, **kw: _result(signals, ids, confidence=0.7))
     [result] = library.tag_library(str(tmp_path), min_confidence=minimum, rename=True)
     assert (result.matched, result.external_ids) == (False, None)
-    assert [p.name for p in tmp_path.iterdir()] == [name]  # no .nfo, so a later run tries again
+    assert result.note == "filename-only"
+    assert sorted(p.suffix for p in tmp_path.iterdir()) == [".mkv", ".nfo"]
+
+
+def _broken_provider(signals, **kw):
+    result = _result(signals, {})
+    result.provider_errors = ["bluray_com: 403"]
+    return result
+
+
+def test_a_word_that_ends_in_digits_is_never_a_youtube_id(tmp_path, monkeypatch):
+    _file(tmp_path / "Terminator2.mkv")
+    monkeypatch.setattr(library, "resolve", _broken_provider)
+    [result] = library.tag_library(str(tmp_path))
+    assert (result.matched, result.external_ids, result.note) == (False, None, "filename-only")
+
+
+def test_a_youtube_id_counts_beside_a_broken_provider(tmp_path, monkeypatch):
+    _file(tmp_path / "dQw4w9WgXcQ.mp4")
+    monkeypatch.setattr(library, "resolve", _broken_provider)
+    [result] = library.tag_library(str(tmp_path))
+    assert result.external_ids == {"extra": {"youtube": "dQw4w9WgXcQ"}}
+
+
+@pytest.mark.parametrize("path", [
+    "Inception.2010.1280x720 {tmdb-27205}.mkv",
+    "Inception (2010) 1920x800 {tmdb-27205}.mp4",
+    "Inception.2010.1920x1080 {tmdb-27205}.mkv",
+    "Inception (2010) {tmdb-27205}/Inception.1024x576.mkv",
+])
+def test_a_resolution_does_not_make_the_id_one_of_a_show(tmp_path, monkeypatch, path):
+    _file(tmp_path / path)
+    monkeypatch.setattr(library, "enrich",
+                        lambda ids, **kw: _Ids({k: v for k, v in ids.model_dump().items() if v}))
+    [result] = library.tag_library(str(tmp_path))
+    assert result.external_ids == {"tmdb_movie": 27205}

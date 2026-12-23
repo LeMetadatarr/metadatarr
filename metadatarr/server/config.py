@@ -73,6 +73,9 @@ class ServerConfig:
     ``rate_limit_burst``: bucket size; defaults to the per-minute rate.
     ``audio_roots``: directories ``/identify/audio?path=`` may read from;
     empty disables path lookups, leaving only uploads.
+    ``root_path``: the path under which a reverse proxy publishes the server
+    (``/metadatarr``). The proxy strips it before it forwards a request.
+    :func:`~metadatarr.server.app.run` gives it to uvicorn.
     """
 
     api_keys: List[str] = field(default_factory=list)
@@ -81,6 +84,7 @@ class ServerConfig:
     rate_limit_burst: Optional[int] = None
     audio_roots: List[str] = field(default_factory=list)
     max_upload_bytes: int = DEFAULT_MAX_UPLOAD_BYTES
+    root_path: str = ""
 
     @property
     def auth_enabled(self) -> bool:
@@ -101,7 +105,13 @@ class ServerConfig:
             exempt = parse_networks(env.get("METADATARR_AUTH_EXEMPT", ""))
         except ValueError as e:
             raise ServerConfigError(f"METADATARR_AUTH_EXEMPT is not a list of networks: {e}") from None
+        root_path = env.get("METADATARR_ROOT_PATH", "").strip().rstrip("/")
+        if root_path and not root_path.startswith("/"):
+            raise ServerConfigError(f"METADATARR_ROOT_PATH={root_path!r} must start with /")
+        if not root_path.isascii():
+            raise ServerConfigError(f"METADATARR_ROOT_PATH={root_path!r} must be ASCII")
         return cls(
+            root_path=root_path,
             api_keys=keys,
             exempt_networks=exempt,
             rate_limit_per_minute=_number(env, "METADATARR_RATE_LIMIT", float, 0.0),

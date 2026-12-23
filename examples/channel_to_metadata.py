@@ -16,7 +16,7 @@ which were dropped, and how confident the final answer is.
 
 Requirements::
 
-    pip install metadatarr   # tutubo is a required dependency
+    uv pip install --prerelease=allow metadatarr   # tutubo is a required dependency
 
 Run it::
 
