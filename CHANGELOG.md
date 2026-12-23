@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.11a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.11a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.10a1...1.0.11a1)
+
+**Merged pull requests:**
+
+- fix: serve cached answers without a wait, keep shared rate limits and name unknown mapping sections [\#167](https://github.com/LeMetadatarr/metadatarr/pull/167) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.10a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.10a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.9a2...1.0.10a1)
@@ -432,17 +440,9 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.15.0a3...0.15.0a4)
 
-**Merged pull requests:**
-
-- feat: tag-library falls back to Shazam audio fingerprint for unmatched music [\#58](https://github.com/LeMetadatarr/metadatarr/pull/58) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.15.0a3](https://github.com/LeMetadatarr/metadatarr/tree/0.15.0a3) (2026-08-05)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.15.0a2...0.15.0a3)
-
-**Merged pull requests:**
-
-- feat: optional --rename for tag-library \(clean 'Title \(Year\) {tmdb-id}' naming, safety-first\) [\#57](https://github.com/LeMetadatarr/metadatarr/pull/57) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.15.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.15.0a2) (2026-08-05)
 
