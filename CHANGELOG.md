@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.12a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.12a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.11a1...1.0.12a1)
+
+**Merged pull requests:**
+
+- fix: keep a failed search from giving a YouTube id, and read more dates and folders [\#161](https://github.com/LeMetadatarr/metadatarr/pull/161) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.11a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.11a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.10a1...1.0.11a1)
@@ -424,17 +432,9 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.15.0a5...0.15.0a6)
 
-**Merged pull requests:**
-
-- docs: timeless/STE cleanup of README \(drop 'now', drifting stats\) [\#60](https://github.com/LeMetadatarr/metadatarr/pull/60) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.15.0a5](https://github.com/LeMetadatarr/metadatarr/tree/0.15.0a5) (2026-08-05)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.15.0a4...0.15.0a5)
-
-**Merged pull requests:**
-
-- docs: document library tagging \(tag-library, --rename\) + audio identify [\#59](https://github.com/LeMetadatarr/metadatarr/pull/59) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.15.0a4](https://github.com/LeMetadatarr/metadatarr/tree/0.15.0a4) (2026-08-05)
 
