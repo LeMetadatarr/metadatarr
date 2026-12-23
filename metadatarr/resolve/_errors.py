@@ -39,7 +39,8 @@ class ProviderError(BaseModel):
 
     provider: str
     stage: str
-    """One of ``"lookup"``, ``"candidates"``, ``"variants"``, ``"enrich"``."""
+    """One of ``"lookup"``, ``"candidates"``, ``"search"``, ``"variants"``,
+    ``"enrich"``, ``"offline"``."""
     error_type: str
     """The exception class name (``exc.__class__.__name__``)."""
     message: str
