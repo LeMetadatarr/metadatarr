@@ -36,6 +36,7 @@ Shared parent for the *arr models. You won't construct this directly.
 |---|---|---|
 | `tmdb_id` | `int` | `tmdbId`, `TmdbId` |
 | `year` | `Optional[int]` | `year`, `Year` |
+| `imdb_id` | `Optional[str]` | `imdbId`, `ImdbId`. A value that is not `tt` and digits gives `None`. |
 
 ### `LidarrArtist(BaseMetadata)`
 
