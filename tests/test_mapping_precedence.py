@@ -140,3 +140,17 @@ def test_two_overrides_that_point_at_each_other_end():
                    (EntityRole.LABEL, {"first_id": "c", "second_id": "b"}))
     out = store.apply_overrides(ExternalIds(extra={"first_id": "a", "second_id": "z"}))
     assert set(out.extra) == {"first_id", "second_id"}
+
+
+@pytest.mark.parametrize("order", [["a_url", "z_id"], ["z_id", "a_url"]])
+def test_a_wrong_entry_adds_nothing_when_another_corrects_its_key(order):
+    store = _store((EntityRole.ARTIST, {"z_id": "k", "a_url": "right"}),
+                   (EntityRole.ARTIST, {"a_url": "wrong", "other_id": "1"}))
+    live = {"a_url": "wrong", "z_id": "k"}
+    out = store.apply_overrides(ExternalIds(extra={key: live[key] for key in order}))
+    assert out.extra == {"a_url": "right", "z_id": "k"}
+
+
+def test_the_keys_of_a_probe_come_in_one_order():
+    probe = mappings._probe(ExternalIds(tmdb_movie=1, imdb="tt1", extra={"b": "2", "a": "1"}))
+    assert list(probe) == sorted(probe)
