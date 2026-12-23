@@ -162,13 +162,24 @@ def _probe(external_ids: ExternalIds) -> Dict[str, str]:
     return probe
 
 
+def _fill(external_ids: ExternalIds, live: Dict[str, str],
+          entry: MappingEntry) -> ExternalIds:
+    """``external_ids`` with the identifiers of *entry* that it lacks. A live
+    identifier wins over the mapping, and the difference is logged."""
+    for key, value in entry.identifiers.items():
+        if key in live and _norm(live[key]) != value:
+            LOG.warning("mapping %r has %s=%r, the source has %r: the source is kept",
+                        entry.name, key, value, live[key])
+    return external_ids.merge(entry.to_external_ids())
+
+
 class MappingStore:
     """In-memory index of mapping entries."""
 
     def __init__(self) -> None:
         self._entries: List[MappingEntry] = []
-        # (key, normalised_value) -> entry
-        self._index: Dict[Tuple[str, str], MappingEntry] = {}
+        # (role, key, normalised_value) -> entry
+        self._index: Dict[Tuple[EntityRole, str, str], MappingEntry] = {}
 
     def add(self, entry: MappingEntry) -> None:
         """Add an entry and index all its identifiers."""
@@ -176,21 +187,21 @@ class MappingStore:
         # points to an entry of the same role, merge rather than duplicate.
         existing: Optional[MappingEntry] = None
         for k, v in entry.index_pairs():
-            existing = self._index.get((k, v))
-            if existing and existing.role == entry.role:
+            existing = self._index.get((entry.role, k, v))
+            if existing:
                 break
-        if existing and existing.role == entry.role:
+        if existing:
             # Merge new identifiers into the existing entry.
             existing.identifiers.update(entry.identifiers)
             if entry.name and not existing.name:
                 existing.name = entry.name
             # Re-index new keys — overwrite so merged entry wins for all keys.
             for k, v in entry.index_pairs():
-                self._index[(k, v)] = existing
+                self._index[(entry.role, k, v)] = existing
         else:
             self._entries.append(entry)
             for k, v in entry.index_pairs():
-                self._index[(k, v)] = entry
+                self._index[(entry.role, k, v)] = entry
 
     def lookup(self, role: EntityRole,
                ids: Dict[str, str]) -> Optional[MappingEntry]:
@@ -198,8 +209,8 @@ class MappingStore:
         ``ids`` and has the right ``role``.  ``ids`` values are raw strings
         (not yet normalised)."""
         for k, v in ids.items():
-            entry = self._index.get((k, _norm(v)))
-            if entry and entry.role == role:
+            entry = self._index.get((role, k, _norm(v)))
+            if entry:
                 return entry
         return None
 
@@ -213,11 +224,11 @@ class MappingStore:
         callers ingest a mix of hand-curated (``score=1.0``) and
         auto-generated (probabilistic) entries.
         """
-        entry = self.lookup(role, _probe(external_ids))
+        live = _probe(external_ids)
+        entry = self.lookup(role, live)
         if entry is None or entry.score < min_score:
             return external_ids
-        # Merge: mapping provides the base, actual result takes precedence.
-        return entry.to_external_ids().merge(external_ids)
+        return _fill(external_ids, live, entry)
 
     def apply_all(self, external_ids: ExternalIds) -> ExternalIds:
         """Enrich ``external_ids`` for every role, in :class:`EntityRole` order.
@@ -231,7 +242,7 @@ class MappingStore:
         for role in EntityRole:
             entry = self.lookup(role, probe)
             if entry is not None:
-                external_ids = entry.to_external_ids().merge(external_ids)
+                external_ids = _fill(external_ids, probe, entry)
                 probe = _probe(external_ids)
         return external_ids
 
