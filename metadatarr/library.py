@@ -103,9 +103,15 @@ class LocalMediaFile:
     kind: Literal["video", "music"]
 
 
-def _is_extra_path(path: Path) -> bool:
-    """True if *path* is a Jellyfin/Kodi local-extra (trailer/sample/etc)."""
-    for part in path.parent.parts:
+def _is_extra_path(path: Path, root: Path = Path()) -> bool:
+    """True if *path* is a Jellyfin/Kodi local-extra (trailer/sample/etc).
+
+    Folder names count only below *root*.
+    """
+    folder = path.parent
+    if root in path.parents:
+        folder = folder.relative_to(root)
+    for part in folder.parts:
         if part.lower() in _EXTRAS_DIR_NAMES:
             return True
     stem = path.stem
@@ -141,7 +147,7 @@ def scan(root: str, *, media: str = "both", skip_extras: bool = True,
             is_media = (want_video and ext in VIDEO_EXTS) or (want_music and ext in AUDIO_EXTS)
             if not is_media:
                 continue
-            if skip_extras and _is_extra_path(path):
+            if skip_extras and _is_extra_path(path, root_path):
                 if stats is not None:
                     stats["skipped_extras"] = stats.get("skipped_extras", 0) + 1
                 LOG.debug("skipping extra: %s", path)
@@ -614,7 +620,7 @@ class TagResult:
 # cover uniformly; freeform atoms (``----:...``) carry ISRC/MusicBrainz,
 # which have no reserved iTunes atom.
 _MP4_ATOM_MAP = {"title": "\xa9nam", "artist": "\xa9ART", "date": "\xa9day",
-                 "genre": "\xa9gen"}
+                 "genre": "\xa9gen", "album": "\xa9alb"}
 
 
 def _backup_tags_sidecar(path: Path, tags: Dict[str, Any]) -> None:
@@ -1015,8 +1021,14 @@ def _media_kind(signals: Signals) -> str:
     return "movie"
 
 
+def _confident(result, min_confidence: Optional[float]) -> bool:
+    """True unless every accepted catalogue match is below *min_confidence*."""
+    return min_confidence is None or any(
+        m.confidence >= min_confidence for m in result.accepted)
+
+
 def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
-            dry_run: bool = False, min_confidence: float = 0.5,
+            dry_run: bool = False, min_confidence: Optional[float] = None,
             rename: bool = False, rename_pattern: Optional[str] = None,
             rename_folder: bool = False, incremental: bool = False,
             force: bool = False,
@@ -1027,6 +1039,10 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
     Never raises: any failure to read/resolve the file is captured in the
     returned :class:`TagResult` (``action="error"``) so a bad file never
     aborts a batch run.
+
+    With ``min_confidence``, a title search matches only when an accepted
+    catalogue match has at least that confidence. Embedded ids, YouTube ids and
+    audio fingerprints carry no confidence.
 
     ``rename`` (default ``False``, opt-in) additionally renames/moves the
     media file — and its ``.nfo`` sidecar, if any — to a clean
@@ -1156,29 +1172,9 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                 external_ids = expanded_dict
         except Exception as exc:
             LOG.warning("metadatarr enrich failed for %s: %s", file.path, exc)
-    elif youtube_id is not None:
-        # The YouTube video id IS the canonical id for YouTube-sourced
-        # content — it's never in tmdb/imdb/tvdb. mediavocab's ExternalIds
-        # model has no dedicated video-id field yet (only
-        # ``youtube_channel_id``), so it's carried in the free-form
-        # ``extra`` dict.
-        # TODO: add a ``youtube_video`` field to mediavocab.ExternalIds.
-        external_ids = {"extra": {"youtube": youtube_id}}
-        matched = True
-        note = "matched (youtube id)"
-        # Optional: real title/uploader/upload-year via tutubo, in addition
-        # to (never instead of) the id — a network/parsing failure here
-        # must never downgrade the match, only skip the nicer title.
-        try:
-            enriched = _enrich_from_tutubo(youtube_id)
-        except Exception as exc:  # pragma: no cover — defensive belt+braces
-            LOG.info("youtube enrich failed for %s: %s", file.path, exc)
-            enriched = None
-        if enriched:
-            updates = {k: v for k, v in enriched.items() if v}
-            if updates:
-                signals = signals.model_copy(update=updates)
-    else:
+    # a bare 11-character name can be a title (``Oppenheimer``), so the
+    # title search comes first for it
+    elif youtube_id is None or youtube_id == file.path.stem:
         original_title = signals.title
         try:
             result = resolve(signals)
@@ -1187,7 +1183,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                     k: v for k, v in result.external_ids.model_dump().items()
                     if v and k != "extra"
                 }
-                if ids_dict:
+                if ids_dict and _confident(result, min_confidence):
                     external_ids = ids_dict
                     matched = True
                     signals = result.signals
@@ -1216,7 +1212,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                             k: v for k, v in alt_result.external_ids.model_dump().items()
                             if v and k != "extra"
                         }
-                        if alt_ids_dict:
+                        if alt_ids_dict and _confident(alt_result, min_confidence):
                             external_ids = alt_ids_dict
                             matched = True
                             signals = alt_result.signals
@@ -1256,6 +1252,28 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                     LOG.info("audio fingerprint identify failed for %s: %s",
                              file.path, exc)
 
+    if youtube_id is not None and not matched:
+        # The YouTube video id IS the canonical id for YouTube-sourced
+        # content — it's never in tmdb/imdb/tvdb. mediavocab's ExternalIds
+        # model has no dedicated video-id field yet (only
+        # ``youtube_channel_id``), so it's carried in the free-form
+        # ``extra`` dict.
+        # TODO: add a ``youtube_video`` field to mediavocab.ExternalIds.
+        external_ids = {"extra": {"youtube": youtube_id}}
+        matched = True
+        note = "matched (youtube id)"
+        # Optional: real title/uploader/upload-year via tutubo, in addition
+        # to (never instead of) the id — a network/parsing failure here
+        # must never downgrade the match, only skip the nicer title.
+        try:
+            enriched = _enrich_from_tutubo(youtube_id)
+        except Exception as exc:  # pragma: no cover — defensive belt+braces
+            LOG.info("youtube enrich failed for %s: %s", file.path, exc)
+            enriched = None
+        if enriched:
+            updates = {k: v for k, v in enriched.items() if v}
+            if updates:
+                signals = signals.model_copy(update=updates)
     media_kind = _media_kind(signals)
 
     if not signals.title:
@@ -1345,7 +1363,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
 
 
 def tag_library(root: str, *, media: str = "both", write_nfo: bool = True,
-                dry_run: bool = False, min_confidence: float = 0.5,
+                dry_run: bool = False, min_confidence: Optional[float] = None,
                 skip_extras: bool = True,
                 rename: bool = False, rename_pattern: Optional[str] = None,
                 rename_folder: bool = False,
@@ -1409,7 +1427,7 @@ def tag_library(root: str, *, media: str = "both", write_nfo: bool = True,
 # ---------------------------------------------------------------------------
 
 def watch_library(root: str, *, interval: float, media: str = "both",
-                  write_nfo: bool = True, min_confidence: float = 0.5,
+                  write_nfo: bool = True, min_confidence: Optional[float] = None,
                   skip_extras: bool = True,
                   rename: bool = False, rename_pattern: Optional[str] = None,
                   rename_folder: bool = False,
