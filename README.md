@@ -41,8 +41,9 @@ print(ids.tmdb_movie, ids.imdb, ids.wikidata)
 ```
 
 This call sends live requests to each available provider for films: a Servarr
-proxy, Wikidata, YouTube, blu-ray.com, dvdcompare.net and fanedit.org. You are
-responsible for the terms of these sites. Most providers need no API key.
+proxy, Wikidata, YouTube, blu-ray.com and dvdcompare.net. With `TMDB_API_KEY`
+set, it asks TMDB too. You are responsible for the terms of these sites. Most
+providers need no API key.
 
 ## Run the server
 
@@ -51,8 +52,9 @@ uv pip install --prerelease=allow "metadatarr[server]"
 metadatarr serve
 ```
 
-Open `http://localhost:8000/`. The server is open to all clients until you set an
-API key. See [deploy.md](docs/deploy.md#access-control).
+Open `http://localhost:8000/`. The server listens on `127.0.0.1`; for other
+machines, give `--host 0.0.0.0`. It is open to all clients that reach it until
+you set an API key. See [deploy.md](docs/deploy.md#access-control).
 
 ![Resolver Playground](docs/img/resolver-playground.png)
 

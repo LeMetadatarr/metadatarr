@@ -20,8 +20,10 @@ metadatarr tag-library --path /media/Music --media music
 The command sends requests to the providers of the [resolver](resolve.md), also
 with `--dry-run`. `--dry-run` writes no file.
 
-A run without `--incremental` overwrites a `.nfo` file that is there. Keep a copy
-of `.nfo` files that you edited.
+The command overwrites a `.nfo` file that is there, also when it finds no match.
+`--incremental` keeps it, but not with `--force`, and with `--rename` only if the
+path holds an id. `--no-nfo` writes no `.nfo` file. Keep a copy of `.nfo` files
+that you edited.
 
 ## Files that the command reads
 
@@ -31,7 +33,7 @@ of `.nfo` files that you edited.
 The command skips trailers, samples and other extras. It finds them by their
 suffix (`-trailer`, `-sample`, `-featurette` and others) or folder name
 (`Trailers`, `Extras`, `Featurettes` and others). `--no-skip-extras` includes
-them. `--media` takes `both`, `video` or `music`.
+them. Only the folder names below the library root count. `--media` takes `both`, `video` or `music`.
 
 ## How the command identifies a file
 
@@ -41,7 +43,9 @@ It takes the first method that applies.
    of a parent folder counts too, and so do the container tags of a video. The
    command takes the id as correct and asks for the related ids.
 2. **A YouTube id in the name**, such as `[dQw4w9WgXcQ]`. The command keeps the
-   id and asks `youtube.com` for the title.
+   id and asks `youtube.com` for the title. A name of 11 characters without
+   brackets is searched as a title first, and is a YouTube id when that search
+   matches nothing. A plain word, such as `Ratatouille`, is never an id.
 3. **Title search.** It reads title and year from the name (with `guessit`), from
    music tags (with `mutagen`), and from video tags (with `ffprobe`, if it is
    installed). Then it asks the resolver. If a video gets no match, it tries
@@ -49,10 +53,13 @@ It takes the first method that applies.
 4. **Audio identification**, for music with no match, if the `identify` extra is
    installed. This sends a fingerprint of the audio to Shazam.
 
-A file is *matched* when one of these methods gives an id. A file with no match
-gets a `.nfo` file from its name, with the note `filename-only`.
+A file is *matched* when one of these methods gives an id, or when Shazam knows
+the track. A file with no match gets a `.nfo` file from its name, with the note
+`filename-only`. An unmatched file whose name is one word of 11 letters gets no
+`.nfo` file.
 
-The `--min-confidence` option has no effect.
+`--min-confidence` rejects a title-search match below the value. Embedded ids,
+YouTube ids and audio identification have no score.
 
 The command prints one line for each file: action, path and note. The exit code
 is 0 also when a file has an error.
@@ -73,14 +80,16 @@ metadatarr watch --path /media/Movies --interval 600
 ## Rename files
 
 `--rename` moves each matched file to a name made from its metadata. Preview the
-moves first.
+moves first. The default name of a film is `Title (Year) {tmdb-ID}.ext`, and of a
+music file `Artist - Title.ext`. An unknown part is left out.
 
 ```bash
 metadatarr tag-library --path /media/Movies --rename --dry-run
 metadatarr tag-library --path /media/Movies --rename --rename-folder
 ```
 
-`--rename-folder` also puts the file in a `Title (Year)` folder.
+`--rename-folder` also puts the file in a `Title (Year)` folder. A file that
+already stands in that folder stays there.
 `--rename-pattern` takes your own name with the fields `{title}`, `{year}`,
 `{id}`, `{artist}`, `{season}` and `{episode}`.
 
@@ -98,21 +107,18 @@ print(build_rename_target(
 
 ```text
 Inception (2010) {tmdb-27205}.mkv
-Show (2019).mkv
+Show (2019) - S01E02.mkv
 ```
 
-**Do not use the default pattern on a series folder.** When the year or the TMDB
-id is known, the name of an episode has no season or episode number. Thus two
-episodes get the same name, and the command does not move the second one. For a
-series, give a pattern:
+The default name of an episode ends with `- SxxEyy`. A double episode ends with
+`- S01E01-E02`, and a daily episode ends with its date. Without
+`--rename-pattern`, an episode whose name gives no season and episode number and
+no date is not renamed. The command reports it as `skipped-no-number`.
 
-```bash
-metadatarr tag-library --path /media/Series --rename --dry-run \
-  --rename-pattern "{title} - S{season}E{episode}"
-```
-
-A move does not overwrite a file. It does not work across filesystems. The
-`.nfo` file moves with the media file.
+A move does not overwrite a file. A dry run shows `skipped-exists` for a second
+file with the same target. A move does not work across filesystems. The `.nfo`
+file moves with the media file, but not with `--no-nfo` or when a `.nfo` file
+with the new name is there. Subtitles and images do not move.
 
 ## Undo a rename
 
@@ -127,7 +133,8 @@ metadatarr tag-library --path /media/Movies --undo-rename
 ## Write tags into music files
 
 `--write-tags` writes the title, artist, date, genre, album, ISRC and MusicBrainz
-id that it knows into the tags of a matched music file. This changes the file.
+id that it knows into the tags of a matched music file. This changes the file and
+replaces the old values of these tags.
 `--backup-tags` saves the old tags to `<file>.origtags.json` before the first
 change.
 

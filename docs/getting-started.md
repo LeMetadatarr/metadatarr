@@ -51,7 +51,7 @@ This sends one request to `skyhook.sonarr.tv`. Each entry becomes a
 |---|---|---|
 | a series name | TVDB id, year, overview | `ArrMetadataClient.search_series` |
 | a film name | TMDB id, year, overview | `ArrMetadataClient.search_movie` |
-| an artist name | `id`, `name`, `overview` | `ArrMetadataClient.search_artist` |
+| an artist name | `id` (MusicBrainz), `name`, `overview` | `ArrMetadataClient.search_artist` |
 | a book or author name | Goodreads records | `BookInfoClient.goodreads()` |
 
 | You have | You want | Use |
