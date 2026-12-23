@@ -250,14 +250,23 @@ class MappingStore:
 
     def apply_overrides(self, external_ids: ExternalIds) -> ExternalIds:
         """``external_ids`` with the values of every overriding entry that
-        shares an identifier with it."""
-        probe = _probe(external_ids)
-        for role in EntityRole:
-            for key, value in probe.items():
+        shares an identifier with it. An entry that changes a value is followed
+        by a match on the new values. Each entry applies once, so two entries
+        cannot loop."""
+        applied: set = set()
+        while True:
+            for role, key, value in [(r, k, v) for r in EntityRole
+                                     for k, v in _probe(external_ids).items()]:
                 entry = self._index.get((role, key, _norm(value)))
-                if entry is not None and entry.overrides:
-                    external_ids = entry.to_external_ids(entry.overrides).merge(external_ids)
-        return external_ids
+                if entry is None or not entry.overrides or entry in applied:
+                    continue
+                applied.add(entry)
+                changed = entry.to_external_ids(entry.overrides).merge(external_ids)
+                if changed != external_ids:
+                    external_ids = changed
+                    break
+            else:
+                return external_ids
 
     def __len__(self) -> int:
         return len(self._entries)

@@ -109,3 +109,34 @@ def test_a_plain_entry_does_not_replace_the_value_of_an_override():
     found = _apply({**ENTRY, "override": True},
                    {"my_platform_id": "a", "soundcloud_user_id": "8"}, live=LIVE)
     assert str(found.soundcloud_user_id) == "5"
+
+
+def _store(*entries):
+    store = MappingStore()
+    for role, identifiers in entries:
+        store.add(MappingEntry(role, "x", identifiers, override=True))
+    return store
+
+
+def test_a_corrected_wrong_id_does_not_return_through_a_stale_key():
+    store = _store((EntityRole.ARTIST, {"platform_id": "k", "bandcamp_artist_url": "right"}),
+                   (EntityRole.ARTIST, {"bandcamp_artist_url": "wrong", "other_id": "1"}))
+    live = ExternalIds(extra={"platform_id": "k", "bandcamp_artist_url": "wrong"})
+    out = store.apply_overrides(live)
+    assert out.extra["bandcamp_artist_url"] == "right"
+    assert "other_id" not in out.extra
+
+
+def test_an_override_of_another_role_matches_the_corrected_value():
+    store = _store((EntityRole.LABEL, {"platform_id": "right", "label_page": "p"}),
+                   (EntityRole.ARTIST, {"artist_key": "a", "platform_id": "right"}))
+    out = store.apply_overrides(ExternalIds(extra={"artist_key": "a", "platform_id": "wrong"}))
+    assert out.extra == {"artist_key": "a", "platform_id": "right", "label_page": "p"}
+
+
+def test_two_overrides_that_point_at_each_other_end():
+    store = _store((EntityRole.ARTIST, {"first_id": "a", "second_id": "b"}),
+                   (EntityRole.LABEL, {"second_id": "b", "first_id": "c"}),
+                   (EntityRole.LABEL, {"first_id": "c", "second_id": "b"}))
+    out = store.apply_overrides(ExternalIds(extra={"first_id": "a", "second_id": "z"}))
+    assert set(out.extra) == {"first_id", "second_id"}
