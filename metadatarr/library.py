@@ -391,7 +391,7 @@ def _full_title_candidate(stem: str) -> Optional[str]:
 
 # A name that ``build_rename_target`` wrote with a TMDB id.
 _OWN_NAME_RE = re.compile(
-    r"^(?P<title>.+?)(?: \((?P<year>(?:19|20)\d\d)\))? \{tmdb-\d+\}"
+    r"^(?P<title>[^\[\]{}]+?) \((?P<year>(?:19|20)\d\d)\) \{tmdb-\d+\}"
     r"(?: - (?P<number>S(?P<season>\d{2,})E(?P<episode>\d{2,})(?P<more>(?:-?E\d{2,})*)"
     r"|\d{4}-\d\d-\d\d))?$")
 _DATED_NAME_RE = re.compile(r" - (?:19|20)\d\d-\d\d-\d\d$")

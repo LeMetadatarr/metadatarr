@@ -200,3 +200,15 @@ def test_a_name_with_only_a_year_is_read_by_guessit(monkeypatch, name):
     signals = library.extract_signals(library.LocalMediaFile(path=library.Path(name), kind="video"), probe=False)
     assert signals.title == guessit.guessit(name)["title"]
     assert signals.year is None
+
+
+@pytest.mark.parametrize("stem", [
+    "Inception 2010 {tmdb-27205}", "Inception.2010 {tmdb-27205}", "Inception (2010) [1080p] {tmdb-27205}",
+    "Inception (2010) {imdb-tt1375666} {tmdb-27205}", "[Grp] Inception (2010) {tmdb-27205}",
+])
+def test_a_name_that_this_module_did_not_write_is_read_by_guessit(monkeypatch, stem):
+    import guessit
+    monkeypatch.setattr(library, "_guessit", guessit)
+    signals = library.extract_signals(
+        library.LocalMediaFile(path=library.Path(stem + ".mkv"), kind="video"), probe=False)
+    assert (signals.title, signals.year) == ("Inception", 2010)
