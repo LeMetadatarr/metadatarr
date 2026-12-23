@@ -1,108 +1,106 @@
-# Provider catalogue
+# Providers
+<!-- agent-hint
+covers: the built-in resolver providers and what routes to each
+source: metadatarr/resolve/providers/
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: resolve.md, add-provider.md
+-->
 
-Providers self-register on `import metadatarr.resolve`. Each one declares a
-`name` and a set of `media` it covers, and gates itself behind an
-`is_available()` check: missing API keys, missing optional dependencies,
-or unreachable services silently disable the provider rather than crashing
-your call.
+A provider registers itself on `import metadatarr.resolve`. The resolver asks
+only the providers that are available and that match the `Signals`.
 
-Use `metadatarr.resolve.all_providers()` to inspect what's registered, and
-`active_providers(medium=…)` to see what's actually usable right now.
+## Routing
+
+A provider has three sets: `media`, `playback_type` and `genre_filter`. An empty
+`media` or `playback_type` set accepts all values. A provider with a
+`genre_filter` answers only when `Signals.content_genres` has one of its tags.
 
 ## Built-in providers
 
-All dependencies listed below are core (bundled): no optional extras required.
+| Name | Media | Playback | Source |
+|---|---|---|---|
+| `skyhook` | movie, episodic series, music, book | any | the Servarr proxies |
+| `wikidata` | movie, episodic series, music, book, podcast | any | Wikidata ids and links |
+| `youtube` | movie, episodic series, podcast, generic | any | YouTube; upload and channel ids |
+| `youtube_music` | music | audio | YouTube Music; `browseId` records |
+| `musicbrainz` | music | audio | MusicBrainz; also release variants |
 
-Routing is **three-axis**: `media`, `playback_type`, and `genre_filter`. A provider
-is dispatched only when every declared axis matches the caller's `Signals`.
-An empty set on any axis means "accept all" for that axis.
-`MetadataProvider.matches()`: `metadatarr/resolve/base.py:122`
+| Name | Media | Playback | Source |
+|---|---|---|---|
+| `audiodb` | music | audio | TheAudioDB |
+| `bandcamp` | music | audio | Bandcamp |
+| `soundcloud` | music | audio | SoundCloud |
+| `metal_archives` | music | audio | Encyclopaedia Metallum |
+| `discogs` | music, music video, generic | audio, video | Discogs API |
 
-| Name              | Media                            | Modality          | Notes                                                  |
-| ----------------- | -------------------------------- | ----------------- | ------------------------------------------------------ |
-| `skyhook`         | movie / episodic_series / music / book | universal (empty) | Servarr metadata-proxy clients (`skyhook.sonarr.tv`, `radarrapi.servarr.com`, `api.lidarr.audio`): `metadatarr/resolve/providers/servarr_proxy.py:32` |
-| `musicbrainz`     | music                            | AUDIO             | Public API: polite rate-limit: `metadatarr/resolve/providers/musicbrainz.py:21` |
-| `audiodb`         | music                            | AUDIO             | Free public key, no auth: `metadatarr/resolve/providers/audiodb.py:33` |
-| `tvmaze`          | episodic_series                  | VIDEO             | `MediaType.EPISODIC_SERIES`: on-demand series only, not live TV: `metadatarr/resolve/providers/tvmaze.py:24` |
+| Name | Media | Playback | Source |
+|---|---|---|---|
+| `tvmaze` | episodic series | video | TVmaze |
+| `bluray_com` | movie, episodic series | video | blu-ray.com pages |
+| `dvdcompare` | movie, episodic series | video | dvdcompare.net pages |
+| `pyfanedit` | movie | video | fanedit.org; variants only |
+| `apple_podcasts` | podcast, audio drama | audio | Apple Podcasts search |
 
-| Name              | Media                            | Modality          | Notes                                                  |
-| ----------------- | -------------------------------- | ----------------- | ------------------------------------------------------ |
-| `anilist`         | movie / episodic_series / comic  | VIDEO + TEXT      | AniList GraphQL API, core dep: `metadatarr/resolve/providers/anilist.py:62` |
-| `jikan_anime`     | movie / episodic_series          | VIDEO             | Jikan (MyAnimeList), core dep: `metadatarr/resolve/providers/jikan.py:41` |
-| `jikan_manga`     | comic                            | TEXT              | Jikan (MyAnimeList), core dep: `metadatarr/resolve/providers/jikan.py:113` |
-| `librivox`        | audiobook                        | AUDIO             | LibriVox API, core dep: `metadatarr/resolve/providers/librivox.py:27` |
+| Name | Media | Playback | Source |
+|---|---|---|---|
+| `librivox` | audiobook | audio | LibriVox |
+| `openlibrary` | book | paged | OpenLibrary |
+| `annas_archive` | book | paged | Anna's Archive mirrors, HTML |
 
-| Name              | Media                            | Modality          | Notes                                                  |
-| ----------------- | -------------------------------- | ----------------- | ------------------------------------------------------ |
-| `apple_podcasts`  | podcast / audio_drama            | AUDIO             | Apple Podcasts search API, core dep: `metadatarr/resolve/providers/podcast_index.py:27` |
-| `wikidata`        | movie / episodic_series / music / book / podcast | universal (empty) | Q-id + cross-references: `metadatarr/resolve/providers/wikidata.py:43` |
-| `youtube`         | movie / episodic_series / podcast / generic | universal (empty) | core dep (`tutubo`), emits channel IDs only, refuses a medium outside this list: `metadatarr/resolve/providers/youtube.py` |
-| `youtube_music`   | music                            | AUDIO             | core dep (`tutubo`), stable browseId entity records: `metadatarr/resolve/providers/youtube_music.py:81` |
+These providers also need a genre tag:
 
-| Name              | Media                            | Modality          | Notes                                                  |
-| ----------------- | -------------------------------- | ----------------- | ------------------------------------------------------ |
-| `bandcamp`        | music                            | AUDIO             | core dep (`py_bandcamp`): `metadatarr/resolve/providers/bandcamp.py:103` |
-| `soundcloud`      | music                            | AUDIO             | core dep (`nuvem_de_som`): `metadatarr/resolve/providers/soundcloud.py:48` |
-| `metal_archives`  | music                            | AUDIO             | core dep (`pymetal`): `metadatarr/resolve/providers/metal_archives.py:29` |
-| `pyfanedit`       | movie                            | VIDEO             | core dep, variant-only: `lookup()` always returns `None`, `list_variants()` calls `FaneditClient.search_by_original_title()`: `metadatarr/resolve/providers/pyfanedit.py:41` |
+| Name | Media | Genre | Source |
+|---|---|---|---|
+| `anilist` | movie, episodic series, comic | anime or manga | AniList |
+| `jikan_anime` | movie, episodic series | anime | MyAnimeList through Jikan |
+| `jikan_manga` | comic | manga | MyAnimeList through Jikan |
 
-| Name              | Media                            | Modality          | Notes                                                  |
-| ----------------- | -------------------------------- | ----------------- | ------------------------------------------------------ |
-| `bluray_com`      | movie                            | VIDEO             | HTML scraper, no auth, confidence 0.65×match_quality, writes `bluray_com_id` to `ExternalIds` and `bluray_com_url`, `bluray_com_cover` to `extra`: `metadatarr/resolve/providers/bluray_com.py:24` |
-| `dvdcompare`      | movie                            | VIDEO             | HTML scraper, no auth, confidence 0.60×match_quality, infers `VariantKind` from `version` text, writes `dvdcompare_id`, `imdb` to `ExternalIds`: `metadatarr/resolve/providers/dvdcompare.py:117` |
-| `discogs`         | music / music\_video / generic   | AUDIO + VIDEO     | Public REST API, 25 req/min unauthenticated, set `DISCOGS_TOKEN` for 60 req/min, `lookup()` calls `search_video()` for `MUSIC_VIDEO`, `search()` for audio: `metadatarr/resolve/providers/discogs.py:44` |
-| `openlibrary`     | book                             | TEXT              | Auto-registered, OpenLibrary ISBN/work lookup: `metadatarr/resolve/providers/openlibrary.py:26` |
+## Providers that need something more
 
-| Name              | Media                            | Modality          | Notes                                                  |
-| ----------------- | -------------------------------- | ----------------- | ------------------------------------------------------ |
-| `annas_archive`   | book                             | TEXT              | Auto-registered, HTML scrape of Anna's Archive mirrors: `metadatarr/resolve/providers/annas_archive.py:28` |
+| Name | Media | Needs |
+|---|---|---|
+| `tmdb` | movie | `TMDB_API_KEY` |
+| `tvdb` | TV, episodic series | `TVDB_API_KEY` |
+| `pymal_anime`, `pymal_manga` | anime, manga | the `pymal` package |
+| `pymal_person`, `pymal_character` | people, characters | the `pymal` package |
 
-| Name              | Media                            | Modality          | Notes                                                  |
-| ----------------- | -------------------------------- | ----------------- | ------------------------------------------------------ |
-| `tmdb`            | movie                            | VIDEO             | Requires `TMDB_API_KEY` env var: `metadatarr/resolve/providers/tmdb.py:35` |
-| `tvdb`            | tv / episodic_series              | VIDEO             | TheTVDB v4, requires `TVDB_API_KEY` env var: `metadatarr/resolve/providers/tvdb.py:53` |
-| `pymal_anime`     | episodic_series / movie          | VIDEO             | Direct MyAnimeList scraper, **genre-gated** to `anime`: `metadatarr/resolve/providers/pymal.py:181` |
-| `pymal_manga`     | comic                            | PAGED              | Direct MyAnimeList scraper, **genre-gated** to `manga`: `metadatarr/resolve/providers/pymal.py:265` |
+metadatarr does not install `pymal`. The other providers are available after a
+plain install. `discogs` also works without a key: `DISCOGS_TOKEN` raises its
+request limit from 25 to 60 each minute.
 
-## Inspecting at runtime
+You are responsible for the terms of each source.
 
-```python
-from metadatarr.resolve import all_providers, active_providers, MediaType
+## Notes on three providers
 
-for name, provider in all_providers().items():
-    flag = "ON " if provider.is_available() else "off"
-    print(f"  [{flag}] {name}")
+- `pyfanedit`: `lookup()` returns `None`. It answers only when
+  `include_variants` is set.
+- `discogs`: for a music video, or a video `source_format`, it uses
+  `search_video`. Else it searches audio releases, `Vinyl` by default.
+- `bluray_com` and `dvdcompare` have a low confidence, 0.65 and 0.60 times the
+  match quality. `dvdcompare` sets no variant.
 
-for p in active_providers(medium=MediaType.MUSIC):
-    print(p.name)
-```
-
-## Adding your own
+## List the providers
 
 ```python
-from typing import Optional
-from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
-from mediavocab import MediaType, Signals
-from mediavocab.models import ExternalIds
+from metadatarr.resolve import all_providers
 
-class MyProvider(MetadataProvider):
-    name = "my_provider"
-    media = {MediaType.MOVIE}
-
-    def is_available(self) -> bool:
-        return True
-
-    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
-        # ...do your lookup, populate ProviderMatch...
-        return ProviderMatch(
-            provider=self.name,
-            confidence=0.8,
-            signals=signals,
-            external_ids=ExternalIds(),
-        )
-
-register(MyProvider())
+providers = all_providers()
+for name in ("musicbrainz", "tvmaze", "openlibrary"):
+    print(name, providers[name].is_available())
 ```
+
+```text
+musicbrainz True
+tvmaze True
+openlibrary True
+```
+
+`active_providers(medium=MediaType.MUSIC)` gives the available providers for one
+medium. `is_available()` checks keys and packages. It does not contact the
+source.
+
+To add a provider, see [Add a provider](add-provider.md).
 
 ---
-[← Entity resolution](resolve.md) · [Home](index.md) · [Models reference →](models.md)
+[← Prev](resolve.md) · [Home](index.md) · [Next →](models.md)

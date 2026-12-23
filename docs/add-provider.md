@@ -1,4 +1,11 @@
 # Adding a provider
+<!-- agent-hint
+covers: the steps to write and ship a resolver provider
+source: metadatarr/resolve/base.py, metadatarr/resolve/providers/
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: providers.md, testing.md
+-->
 
 A *provider* is a small adapter that, given a [`Signals`](resolve.md) bag,
 returns a `ProviderMatch` with whatever cross-references it could resolve from
@@ -20,6 +27,7 @@ check, and you implement only `_lookup()`. See
 [Optional-client providers](#optional-client-providers-scraperbackedprovider).
 
 ```python
+import requests
 from typing import ClassVar, Optional, Set
 
 from mediavocab import MediaType, PlaybackType, Signals, ExternalIds
@@ -75,7 +83,7 @@ A provider that wraps an optional third-party client subclasses
 and the availability and medium checks in `lookup()`. You set `client_factory` and
 implement `_lookup()`:
 
-```python
+```py
 from metadatarr.resolve import ScraperBackedProvider
 
 
@@ -98,8 +106,9 @@ class MyCatalogueProvider(ScraperBackedProvider):
 ```
 
 - `client_factory` performs the import inside itself. An `ImportError` marks
-  the provider unavailable silently; any other exception logs a warning and
-  marks it unavailable.
+  the provider unavailable: a missing package logs at `DEBUG`, and an installed
+  package that fails to import logs a `WARNING`. Any other exception logs a
+  warning and marks it unavailable.
 - The base `lookup()` returns `None` without calling `_lookup()` when the
   provider is unavailable, so `_lookup()` uses `self._client` directly.
 - The base `lookup()` also returns `None` when `signals.medium` is set and is
@@ -119,11 +128,12 @@ class MyCatalogueProvider(ScraperBackedProvider):
 |---|---|---|
 | `name` | **yes** | Unique key in the registry. `register()` raises if empty. |
 | `media` | no | Which `MediaType` values you serve. Empty set = no restriction. |
-| `playback_type` | no | Which `PlaybackType` values (`AUDIO`/`VIDEO`/`INTERACTIVE`/`TEXT`/`UNKNOWN`). Lets a `MediaType.GENERIC` query route to you by modality. |
+| `playback_type` | no | Which `PlaybackType` values (`AUDIO`/`VIDEO`/`PAGED`/`INTERACTIVE`/`UNKNOWN`). Lets a `MediaType.GENERIC` query route to you by modality. |
 | `genre_filter` | no | Genre tags (from `mediavocab.taxonomy`). Anime/manga gating uses this, **not** a fake `MediaType.ANIME`. |
 
-A provider matches a request when **all three** gates pass (each gate is a
-no-op if its set is empty). See `MetadataProvider.matches()` in
+A provider matches a request when **all three** gates pass. An empty set is no
+gate. A provider with a `genre_filter` passes only when the request has one of
+its genres. See `MetadataProvider.matches()` in
 [`resolve/base.py`](../metadatarr/resolve/base.py).
 
 ### 2. `is_available()` → `bool`
@@ -228,7 +238,8 @@ underscores. Leave out what the source does not state. When two providers name
 the same entity, consolidation keeps the first provider's value for each key
 and adds the keys only the second one states.
 
-All overrides follow the same never-raise contract as `lookup()`.
+A failure that you catch in an override goes to `report_failure()`, as in
+`lookup()`.
 
 ### 7. `register()`
 
@@ -247,7 +258,7 @@ names either a module or a callable that takes no arguments:
 [project]
 name = "metadatarr-example"
 version = "0.1.0"
-dependencies = ["metadatarr"]
+dependencies = ["metadatarr>=1.0.9a1"]
 
 [project.entry-points."metadatarr.providers"]
 example = "metadatarr_example.provider"          # a module, or
@@ -275,7 +286,7 @@ the plugin is skipped.
 metadatarr loads plugins once, after the built-in providers, when
 `metadatarr.resolve.providers` is first imported. The loader imports the
 module, or calls the callable, and expects it to call `register()` for each
-provider it ships. Plugin providers use the same routing (`media`, `modality`,
+provider it ships. Plugin providers use the same routing (`media`, `playback_type`,
 `genre_filter`), availability checks and error contract as built-ins.
 
 A plugin that fails to import or raises (including `SystemExit`) is logged at
@@ -296,4 +307,4 @@ See [testing.md](testing.md) for the offline-fixture / mocked-HTTP pattern and
 the parametrized per-provider smoke test every provider must pass.
 
 ---
-[← Troubleshooting](troubleshooting.md) · [Home](index.md) · [Testing providers →](testing.md)
+[← Prev](troubleshooting.md) · [Home](index.md) · [Next →](testing.md)
