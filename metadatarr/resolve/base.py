@@ -32,7 +32,7 @@ from metadatarr.resolve.entities import (
     allocate_entity_id,
 )
 from mediavocab.models import ExternalIds
-from metadatarr.resolve.mappings import apply_all_mappings
+from metadatarr.resolve.mappings import apply_all_mappings, get_store
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, SignalConflict, compare_signals as compare, merge_signals as merged
 
@@ -479,6 +479,9 @@ def consolidate(matches: List[ProviderMatch], local: Signals) -> ResolveResult:
         if anchor_provider is None:
             anchor_provider = m.provider
 
+    # an override also wins over an identifier that an earlier match brought
+    external = get_store().apply_overrides(external)
+
     return ResolveResult(
         signals=None if conflict_found else consolidated,
         external_ids=external,
@@ -888,5 +891,5 @@ def enrich(external_ids: ExternalIds, *,
             out = out.merge(extra)
 
     if apply_maps:
-        out = apply_all_mappings(out)
+        out = get_store().apply_overrides(apply_all_mappings(out))
     return out
