@@ -134,13 +134,13 @@ value that one side does not have is never a conflict.
 
 The runtime tolerance is 120 seconds for films, 60 for podcasts, audiobooks and
 audio drama, 30 for episodic series and music videos, 5 for short films, and 3
-for music. It is 0 for TV, radio, books and most other media. With no medium on
-either side it is 5 seconds.
+for music. It is 0 for TV, radio, books, comics and games. For
+`GENERIC`, or with no medium on either side, it is 5 seconds.
 
 #### `match_quality()`
 
 `metadatarr.resolve.match_quality(local, candidate)` gives a score from 0.0 to
-1.0 from the title ratio. A wrong year or medium halves it. Built-in providers
+1.0 from the title ratio. A wrong year or medium halves it. Some built-in providers
 multiply their base confidence by it.
 
 ### ExternalIds
@@ -268,11 +268,12 @@ match.relations = {
 }
 
 # Release variants live on ProviderMatch.variants:
-match.variants = [ProviderEntity(role=EntityRole.OTHER, name="...", ...)]
+match.variants = [ProviderEntity(role=EntityRole.OTHER, name="...")]
 ```
 
 `ProviderEntity.kind` is auto-derived from `role.to_mediavocab_kind()` when omitted: `ARTIST` → `EntityKind.GROUP`, `DIRECTOR` → `EntityKind.PERSON`,
-`LABEL` → `EntityKind.ORGANISATION`, etc. Pass `kind` explicitly to override.
+`LABEL` → `EntityKind.ORGANISATION`, etc. A `kind` that does not agree
+with the role raises `ValueError`.
 Accepted matches that give the same entity become one `ProviderEntity` in
 `result.relations`. It keeps the name from the match with the highest
 confidence and lists every other name in `aliases`.
@@ -282,10 +283,12 @@ releases within a release-group, or fanedit.org entries) are emitted on
 `ProviderMatch.variants` and surfaced on `result.variants` when
 `include_variants=True`.
 
-Entities get their own stable IDs via `allocate_entity_id()`, which derives a
-deterministic SHA1 from the strongest known external ID (MusicBrainz > Metal
-Archives > Wikidata > platform numeric id > …).  Two providers referencing
-the same MusicBrainz artist will always produce the same entity ID.
+Entities get their own stable ids from `allocate_entity_id()`, a SHA1 of the
+role and of an external id, or of the normalised name when there is no id. The
+id holds the role, with or without an external id: one person as director and as
+writer gives two records. Two providers with the same external id and the same
+role give one record. For artists, the external id is the first of MusicBrainz,
+Metal Archives, Wikidata and the platform ids.
 
 ---
 
@@ -323,14 +326,14 @@ Providers without an override still emit a single candidate (their
 
 ```python
 from metadatarr.resolve import active_providers, all_providers
-from mediavocab import MediaType, PlaybackType
+from mediavocab import MediaType, PlaybackType, Signals
 
 all_providers()                              # {name: provider}: every registered provider
 active_providers()                           # those whose is_available() is True
 active_providers(medium=MediaType.MUSIC)     # further filtered to music-capable providers
 
-# Modality filtering is manual: active_providers() doesn't take a modality kwarg:
-audio = [p for p in active_providers() if not p.playback_type or PlaybackType.AUDIO in p.playback_type]
+# signals= also filters by the routing of each provider, modality included:
+audio = active_providers(signals=Signals(playback_type=PlaybackType.AUDIO))
 ```
 
 ---
@@ -387,7 +390,7 @@ returned. Each swallowed failure is also recorded structurally on
 | Field | Meaning |
 |-------|---------|
 | `provider` | The provider that raised. |
-| `stage` | Where it raised — `"lookup"`, `"candidates"`, `"variants"`, or `"enrich"`. |
+| `stage` | Where it raised — `"lookup"`, `"candidates"`, `"search"`, `"variants"`, `"enrich"` or `"offline"`. |
 | `error_type` | The exception class name (`"KeyError"`, `"ValueError"`, …). |
 | `message` | `str(exc)`, truncated to 500 characters. |
 
@@ -431,7 +434,10 @@ list `kind` in their `search_kinds` and returns `SearchCandidate` rows ranked
 by confidence. The candidates route uses it for those kinds (see
 [deploy.md](deploy.md#searching-by-kind)).
 
-`resolve()` is exactly `consolidate(candidates(signals), signals)`. `search()`
+`resolve()` consolidates the candidates. Unlike
+`consolidate(candidates(signals), signals)`, it does not wait for `youtube`
+when a catalogue match is accepted, and it fills `provider_errors` and, with
+`include_variants`, `variants`. `search()`
 is a thin alias for `candidates()`, prefer `candidates()`, which names its return
 value (ranked candidate matches) more clearly.
 
@@ -567,16 +573,10 @@ name = "Some Band"
 bandcamp_band_id        = "12345678"
 soundcloud_user_id      = "987654"
 musicbrainz_artist      = "some-mbid-uuid"
-
-[[album]]
-name = "OK Computer"
-musicbrainz_release_group = "some-mbid"
-bandcamp_album_id         = "99999999"
 ```
 
-Supported section types correspond to `EntityRole` values:
-`actor`, `voice_actor`, `director`, `producer`, `composer`, `writer`,
-`narrator`, `host`, `author`, `artist`, `label`, `channel`, `studio`, `other`.
+A section name is an `EntityRole` value in lower case, such as `artist`,
+`label`, `director` or `studio`. A section with another name is ignored.
 
 Keys inside a section can be:
 - Any typed `ExternalIds` field name (`musicbrainz_artist`,
@@ -619,7 +619,9 @@ offline.
 
 Hand-curated TOML entries default to `score=1.0`. Programmatically-added
 entries can declare a lower score: useful for auto-generated links you
-don't want to apply unconditionally:
+don't want to apply unconditionally.
+`resolve()` and `enrich()` ignore the score and apply each entry. Only
+`get_store().apply(..., min_score=...)` reads it:
 
 ```python
 from metadatarr.resolve.mappings import add_mapping, get_store
@@ -705,14 +707,10 @@ for entity in match.relations.get(EntityRole.ARTIST, []):
 artists = entities_by_role(sidecar, EntityRole.ARTIST)
 ```
 
-`upsert_entity()` is idempotent: two providers referencing the same external
-ID always collapse to the same `EntityRecord`. Aliases accumulate
-`ExternalIds` fields are merged field-wise.
-
-The entity id seed includes the provider's declared `role` when there's
-no external id to anchor on: so two namesakes appearing as DIRECTOR and
-WRITER respectively don't collapse into one entity. When an external id
-*is* present it always wins (same person, two hats).
+`upsert_entity()` is idempotent. Aliases accumulate, and `ExternalIds` fields
+are merged field-wise. The id holds the role, with or without an external id:
+one person as director and as writer gives two records. Two providers with the
+same external id and the same role give one record.
 
 ### Persistence + reverse index
 

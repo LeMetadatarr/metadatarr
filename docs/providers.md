@@ -22,7 +22,7 @@ A provider has three sets: `media`, `playback_type` and `genre_filter`. An empty
 |---|---|---|---|
 | `skyhook` | movie, episodic series, music, book | any | the Servarr proxies |
 | `wikidata` | movie, episodic series, music, book, podcast | any | Wikidata ids and links |
-| `youtube` | movie, episodic series, podcast, generic | any | YouTube; gives channel ids only |
+| `youtube` | movie, episodic series, podcast, generic | any | YouTube; upload and channel ids |
 | `youtube_music` | music | audio | YouTube Music; `browseId` records |
 | `musicbrainz` | music | audio | MusicBrainz; also release variants |
 
@@ -78,8 +78,7 @@ You are responsible for the terms of each source.
 - `discogs`: for a music video, or a video `source_format`, it uses
   `search_video`. Else it searches audio releases, `Vinyl` by default.
 - `bluray_com` and `dvdcompare` have a low confidence, 0.65 and 0.60 times the
-  match quality. `dvdcompare` reads the variant from the cut text of the film,
-  see [DVDCompareClient](clients/dvdcompare.md).
+  match quality. `dvdcompare` sets no variant.
 
 ## List the providers
 
