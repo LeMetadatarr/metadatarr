@@ -113,9 +113,9 @@ class _Failed:
     """An answer with a failed request, kept until :data:`FAILURE_TTL` ends."""
 
     def __init__(self, value: object, failures: list) -> None:
-        for failure in failures:
-            failure.__traceback__ = None  # it would keep the frames alive
-        self.value, self.failures = value, failures
+        # the name and the text: an exception would keep its frames alive
+        self.value = value
+        self.failures = [(type(failure).__name__, str(failure)) for failure in failures]
         self.until = _now() + FAILURE_TTL
 
 
@@ -127,8 +127,8 @@ def _recall(key: Tuple[str, str]):
         return entry
     if _now() >= entry.until:
         return None
-    for failure in entry.failures:
-        report_failure(failure)
+    for name, text in entry.failures:
+        report_failure(type(name, (Exception,), {})(text))
     return entry.value
 
 

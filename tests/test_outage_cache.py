@@ -14,7 +14,7 @@ from metadatarr.resolve._cache import cache, cached_candidates, cached_enrich
 from metadatarr.resolve._errors import trap
 from metadatarr.resolve.base import all_providers
 from metadatarr.resolve.providers import tvdb, youtube, youtube_music
-from metadatarr.transport import bypass_cache
+from metadatarr.transport import bypass_cache, report_failure
 
 PROVIDERS = [
     "anilist", "annas_archive", "apple_podcasts", "audiodb", "bandcamp", "bluray_com",
@@ -162,3 +162,26 @@ def test_a_404_is_an_answer(monkeypatch):
         assert cached_candidates(provider, _signals(provider)) == []
     assert not errors
     assert len(cache()) == 1
+
+
+@pytest.mark.parametrize("error", ["py_bandcamp_now", "with_status"])
+def test_a_404_of_py_bandcamp_is_an_answer(error):
+    class NotFound(ValueError):
+        status = 404
+
+    missing = (NotFound("no such album") if error == "with_status"
+               else ValueError("HTTP 404 fetching https://x.bandcamp.com/track/y"))
+    errors = []
+    with trap("bandcamp", "enrich", errors):
+        report_failure(missing)
+        report_failure(ValueError("HTTP 503 fetching https://x.bandcamp.com/track/y"))
+    assert [e.message[:8] for e in errors] == ["HTTP 503"]
+
+
+def test_a_kept_failure_holds_no_exception(clock):
+    provider = all_providers()["jikan_anime"]
+    _, first, _ = _ask(provider, "jikan_anime")
+    _, again, sent = _ask(provider, "jikan_anime")
+    assert again == first and not sent
+    kept = [e for e in cache()._data.values() if isinstance(e, _cache._Failed)]
+    assert kept and not [f for e in kept for f in e.failures if isinstance(f, BaseException)]

@@ -140,3 +140,26 @@ def test_two_overrides_that_point_at_each_other_end():
                    (EntityRole.LABEL, {"first_id": "c", "second_id": "b"}))
     out = store.apply_overrides(ExternalIds(extra={"first_id": "a", "second_id": "z"}))
     assert set(out.extra) == {"first_id", "second_id"}
+
+
+@pytest.mark.parametrize("order", [["a_url", "z_id"], ["z_id", "a_url"]])
+def test_a_wrong_entry_adds_nothing_when_another_corrects_its_key(order):
+    store = _store((EntityRole.ARTIST, {"z_id": "k", "a_url": "right"}),
+                   (EntityRole.ARTIST, {"a_url": "wrong", "other_id": "1"}))
+    live = {"a_url": "wrong", "z_id": "k"}
+    out = store.apply_overrides(ExternalIds(extra={key: live[key] for key in order}))
+    assert out.extra == {"a_url": "right", "z_id": "k"}
+
+
+def test_a_probe_has_the_fields_in_one_order_and_then_the_extra_keys():
+    probe = mappings._probe(ExternalIds(tmdb_movie=1, imdb="tt1", extra={"b": "2", "a": "1"}))
+    assert list(probe) == ["imdb", "tmdb_movie", "b", "a"]
+
+
+def test_a_field_chooses_the_plain_entry_before_an_extra_key():
+    store = MappingStore()
+    store.add(MappingEntry(EntityRole.ARTIST, "x", {"musicbrainz_artist": "m", "other_id": "11"}))
+    store.add(MappingEntry(EntityRole.ARTIST, "y", {"bandcamp_artist_url": URL, "other_id": "99"}))
+    live = ExternalIds(musicbrainz_artist="m", extra={"bandcamp_artist_url": URL})
+    for out in (store.apply(EntityRole.ARTIST, live), store.apply_all(live)):
+        assert out.extra["other_id"] == "11"

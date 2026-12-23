@@ -88,8 +88,10 @@ def report_failure(exc: Exception) -> None:
     answer."""
     # the HTTP errors of requests and of curl_cffi both carry the response
     status = getattr(getattr(exc, "response", None), "status_code", None)
+    # py_bandcamp raises a ValueError: with ``status``, or with the code in its text
+    missing = 404 in (status, getattr(exc, "status", None)) or str(exc).startswith("HTTP 404 ")
     failures = _FAILURES.get()
-    if failures is not None and status != 404:
+    if failures is not None and not missing:
         failures.append(exc)
 
 
