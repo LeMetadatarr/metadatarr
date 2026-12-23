@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.6a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.6a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.5a1...1.0.6a1)
+
+**Merged pull requests:**
+
+- fix: take a py\_bandcamp 404 as an answer and order the override pass [\#152](https://github.com/LeMetadatarr/metadatarr/pull/152) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.5a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.5a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.4a1...1.0.5a1)
@@ -496,17 +504,9 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.10.0a2...0.10.0a3)
 
-**Merged pull requests:**
-
-- feat: migrate scrapers batch 5 \(HTML registries: pmda, codifa, fass, titck, swissmedic, who\_atc, grls\) [\#44](https://github.com/LeMetadatarr/metadatarr/pull/44) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.10.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.10.0a2) (2026-08-03)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.10.0a1...0.10.0a2)
-
-**Merged pull requests:**
-
-- feat: migrate scrapers batch 4 \(deezer, lastfm, erowid, health\_canada, cmu, rxnorm, anmat\) [\#43](https://github.com/LeMetadatarr/metadatarr/pull/43) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.10.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.10.0a1) (2026-08-03)
 
