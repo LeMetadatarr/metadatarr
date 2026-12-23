@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.4a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.4a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.3a1...1.0.4a1)
+
+**Merged pull requests:**
+
+- fix: match override entries again after each correction [\#148](https://github.com/LeMetadatarr/metadatarr/pull/148) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.3a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.3a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.2a1...1.0.3a1)
@@ -512,17 +520,9 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.8.0a1...0.8.0a2)
 
-**Merged pull requests:**
-
-- feat: migrate scrapers batch 1 \(tmdb, rawg, tvmaze, jikan, steam\) onto the engine [\#40](https://github.com/LeMetadatarr/metadatarr/pull/40) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.8.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.8.0a1) (2026-08-03)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.7.0a3...0.8.0a1)
-
-**Merged pull requests:**
-
-- feat: declarative scraper engine + first migrations \(openlibrary, openfda\) [\#39](https://github.com/LeMetadatarr/metadatarr/pull/39) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.7.0a3](https://github.com/LeMetadatarr/metadatarr/tree/0.7.0a3) (2026-08-03)
 
