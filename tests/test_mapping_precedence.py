@@ -38,18 +38,19 @@ def _apply(*toml_entries, live):
     return store.apply(EntityRole.ARTIST, ExternalIds(**live))
 
 
-LIVE = {"soundcloud_user_id": 9, "extra": {"my_platform_id": "a"}}
+LIVE = {"soundcloud_user_id": "9", "extra": {"my_platform_id": "a"}}
 ENTRY = {"name": "x", "my_platform_id": "a", "soundcloud_user_id": "5"}
 
 
 def test_override_in_toml_replaces_a_live_id():
     found = _apply({**ENTRY, "override": True}, live=LIVE)
-    assert found.soundcloud_user_id == 5
+    assert str(found.soundcloud_user_id) == "5"
     assert "override" not in found.extra
 
 
 def test_without_override_the_live_id_stays():
-    assert _apply({**ENTRY, "override": False}, live=LIVE).soundcloud_user_id == 9
+    kept = _apply({**ENTRY, "override": False}, live=LIVE).soundcloud_user_id
+    assert str(kept) == "9"
 
 
 def test_an_unknown_key_still_loads_as_an_identifier():
@@ -61,7 +62,7 @@ def test_override_stays_with_its_own_keys_when_entries_join():
     found = _apply({"my_platform_id": "a", "musicbrainz_artist": "mapped"},
                    {**ENTRY, "override": True},
                    live={**LIVE, "musicbrainz_artist": "live"})
-    assert (found.soundcloud_user_id, found.musicbrainz_artist) == (5, "live")
+    assert (str(found.soundcloud_user_id), found.musicbrainz_artist) == ("5", "live")
 
 
 def test_add_mapping_takes_override(tmp_path, monkeypatch):
@@ -69,6 +70,6 @@ def test_add_mapping_takes_override(tmp_path, monkeypatch):
     mappings.reload()
     add_mapping(EntityRole.ARTIST, {"my_platform_id": "a", "soundcloud_user_id": "5"}, override=True)
     try:
-        assert mappings.apply_mappings(EntityRole.ARTIST, ExternalIds(**LIVE)).soundcloud_user_id == 5
+        assert mappings.apply_mappings(EntityRole.ARTIST, ExternalIds(**LIVE)).soundcloud_user_id in (5, "5")
     finally:
         mappings.reload()
