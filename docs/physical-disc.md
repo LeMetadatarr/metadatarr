@@ -401,4 +401,4 @@ See [troubleshooting.md](troubleshooting.md) for empty results and debug
 patterns.
 
 ---
-[← DiscogsClient](clients/discogs.md) · [Home](README.md) · [Entity resolution →](resolve.md)
+[← DiscogsClient](clients/discogs.md) · [Home](index.md) · [Entity resolution →](resolve.md)

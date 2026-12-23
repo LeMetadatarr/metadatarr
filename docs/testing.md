@@ -1,4 +1,11 @@
 # Testing providers
+<!-- agent-hint
+covers: offline tests for a provider, the smoke test
+source: tests/test_providers_smoke.py, tests/test_tmdb_cassette.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: add-provider.md
+-->
 
 Provider tests must be **offline and deterministic**: no live network in the
 suite. The whole resolver is silent-failure, so a test that quietly hits the
@@ -8,12 +15,14 @@ feed it a known payload.
 ## Running the suite
 
 ```bash
-pip install .[test]
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow -e '.[test,server,tag]'
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q
 ```
 
-`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` keeps third-party pytest plugins from
-loading, which is what CI uses.
+`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` stops the load of pytest plugins from other
+packages.
 
 ## Two offline patterns
 
@@ -60,7 +69,7 @@ For HTML scrapers, capture a real page once, commit it under
 [`tests/test_physical_clients.py`](../tests/test_physical_clients.py) and
 `tests/fixtures/physical/`.
 
-```python
+```py
 from pathlib import Path
 FIXTURES = Path(__file__).parent / "fixtures" / "physical"
 
@@ -71,18 +80,18 @@ def test_bluray_parse():
 
 ## The per-provider smoke contract
 
-Every registered provider is covered by a parametrized smoke test
-(`tests/test_providers_smoke.py`) that asserts the universal contract with **no
-network**:
+`tests/test_providers_smoke.py` runs each registered provider with an empty
+`Signals` bag and no network:
 
-- `is_available()` returns a `bool` and never raises.
-- `lookup(signals)` returns `ProviderMatch | None` and never raises: even when
-  the upstream transport blows up. The test injects a failing session to prove
-  the swallow-log-return-None contract holds.
+- `is_available()` returns a `bool`.
+- `lookup(signals)` returns `ProviderMatch` or `None`.
+- `lookup_candidates(signals)` returns a list.
 
-When you add a provider it is picked up automatically (the test parametrizes
-over the live registry), so there is nothing to wire up: but a provider that
-raises on a transport error, or returns the wrong type, will fail it.
+An empty bag stops a provider before its first request. Thus this test does not
+cover a transport error: add that case to the tests of your provider.
+
+The test reads the live registry. Thus a new provider is in the test without
+more work, and a provider that returns the wrong type fails it.
 
 ## Tips
 
@@ -96,4 +105,4 @@ raises on a transport error, or returns the wrong type, will fail it.
   `content_genres`, make sure they come from `GENRE_*` constants.
 
 ---
-[← Adding a provider](add-provider.md) · [Home](README.md)
+[← Prev](add-provider.md) · [Home](index.md)

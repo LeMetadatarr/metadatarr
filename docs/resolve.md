@@ -981,4 +981,4 @@ register(MyProvider())
   pattern is fine for network errors, don't silently drop programming errors.
 
 ---
-[← Physical disc guide](physical-disc.md) · [Home](README.md) · [Provider catalogue →](providers.md)
+[← Physical disc guide](physical-disc.md) · [Home](index.md) · [Provider catalogue →](providers.md)

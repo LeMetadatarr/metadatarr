@@ -383,4 +383,4 @@ If you want metadatarr-shaped access to another book/media source, the recipe is
 That's the entire pattern. See `OpenLibraryClient` for a clean recent example.
 
 ---
-[← Models reference](models.md) · [Home](README.md) · [Troubleshooting →](troubleshooting.md)
+[← Models reference](models.md) · [Home](index.md) · [Troubleshooting →](troubleshooting.md)

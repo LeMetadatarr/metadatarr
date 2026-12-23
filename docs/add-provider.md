@@ -296,4 +296,4 @@ See [testing.md](testing.md) for the offline-fixture / mocked-HTTP pattern and
 the parametrized per-provider smoke test every provider must pass.
 
 ---
-[← Troubleshooting](troubleshooting.md) · [Home](README.md) · [Testing providers →](testing.md)
+[← Troubleshooting](troubleshooting.md) · [Home](index.md) · [Testing providers →](testing.md)
