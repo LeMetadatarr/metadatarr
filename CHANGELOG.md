@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.7a1](https://github.com/LeMetadatarr/metadatarr/tree/0.26.7a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.6a1...0.26.7a1)
+
+**Merged pull requests:**
+
+- fix: keep the API key out of the debug log and the HTTP cache [\#137](https://github.com/LeMetadatarr/metadatarr/pull/137) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.26.6a1](https://github.com/LeMetadatarr/metadatarr/tree/0.26.6a1) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.26.5a1...0.26.6a1)
@@ -508,10 +516,6 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.6.0a1...0.6.1a1)
 
-**Merged pull requests:**
-
-- fix: key resolved variants by work/release identity, not display name [\#29](https://github.com/LeMetadatarr/metadatarr/pull/29) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.6.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.6.0a1) (2026-08-03)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.5.1a8...0.6.0a1)
@@ -519,10 +523,6 @@
 ## [0.5.1a8](https://github.com/LeMetadatarr/metadatarr/tree/0.5.1a8) (2026-08-03)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.5.1a7...0.5.1a8)
-
-**Merged pull requests:**
-
-- test: exercise the hanime provider against a pyhanime stand-in [\#30](https://github.com/LeMetadatarr/metadatarr/pull/30) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.5.1a7](https://github.com/LeMetadatarr/metadatarr/tree/0.5.1a7) (2026-08-03)
 
