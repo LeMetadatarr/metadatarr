@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.14a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.14a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.13a1...1.0.14a1)
+
+**Merged pull requests:**
+
+- fix: cap the provider-errors header, check keys on the request path and keep the Discogs token allowance [\#172](https://github.com/LeMetadatarr/metadatarr/pull/172) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.13a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.13a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.12a1...1.0.13a1)
@@ -408,17 +416,9 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.17.0a2...0.18.0a1)
 
-**Merged pull requests:**
-
-- feat: metadatarr watch --path \(auto-tag new files on an interval; incremental\) [\#64](https://github.com/LeMetadatarr/metadatarr/pull/64) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.17.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.17.0a2) (2026-08-05)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.17.0a1...0.17.0a2)
-
-**Merged pull requests:**
-
-- feat: rename journal + --undo-rename \(reversible tag-library renames\) [\#63](https://github.com/LeMetadatarr/metadatarr/pull/63) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.17.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.17.0a1) (2026-08-05)
 
