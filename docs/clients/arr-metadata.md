@@ -50,7 +50,7 @@ for artist in client.search_artist("Daft Punk"):
 ## Models
 
 - `SonarrSeries`: `title`, `tvdb_id`, `year`, `overview`.
-- `RadarrMovie`: `title`, `tmdb_id`, `year`, `overview`.
+- `RadarrMovie`: `title`, `tmdb_id`, `imdb_id`, `year`, `overview`.
 - `LidarrArtist`: `id` (a MusicBrainz id), `name`, `title` (the same as `name`),
   `overview`.
 

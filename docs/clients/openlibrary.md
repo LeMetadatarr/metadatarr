@@ -30,7 +30,8 @@ OpenLibrary has three record types:
 | `get_author(author_id)` | `OpenLibraryAuthor` or `None` | `/authors/{id}.json` |
 
 The get methods take a bare id or a key such as `/works/OL45804W`. The models
-remove the prefix from keys.
+remove the prefix from keys, except from `work_key` of a search hit: use its
+`work_id`.
 
 ```py
 from metadatarr import OpenLibraryClient
