@@ -438,4 +438,4 @@ class FatArr(ArrMetadataClient):
 ```
 
 ---
-[← Provider catalogue](providers.md) · [Home](README.md) · [Recipes →](recipes.md)
+[← Provider catalogue](providers.md) · [Home](index.md) · [Recipes →](recipes.md)

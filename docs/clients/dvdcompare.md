@@ -129,4 +129,4 @@ still participates in consolidation without constraining which cut is selected.
   (`dvdcompare_url` extra key) as the durable reference if you persist results.
 
 ---
-[← BlurayComClient](bluray-com.md) · [Home](../README.md) · [DiscogsClient →](discogs.md)
+[← BlurayComClient](bluray-com.md) · [Home](../index.md) · [DiscogsClient →](discogs.md)

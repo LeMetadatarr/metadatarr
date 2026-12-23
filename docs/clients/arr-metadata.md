@@ -105,4 +105,4 @@ without extra null checks at the call site.
   `AliasChoices` doesn't already cover.
 
 ---
-[← Getting started](../getting-started.md) · [Home](../README.md) · [BookInfoClient →](bookinfo.md)
+[← Prev](../library.md) · [Home](../index.md) · [BookInfoClient →](bookinfo.md)
