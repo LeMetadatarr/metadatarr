@@ -23,6 +23,7 @@ from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PictureFormat, VariantKind, PlaybackType
 from mediavocab.models.signals import Signals, match_quality
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.dvdcompare")
 
@@ -130,9 +131,11 @@ class DVDCompareProvider(MetadataProvider):
         try:
             hits = self._client.search(signals.title)
         except requests.RequestException as exc:
+            report_failure(exc)
             LOG.warning("dvdcompare search failed query=%r: %s", signals.title, exc)
             return None
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             LOG.exception("dvdcompare search unexpected error query=%r", signals.title)
             return None
 
@@ -156,18 +159,22 @@ class DVDCompareProvider(MetadataProvider):
             try:
                 top = self._client.get_edition(url)  # takes a URL string
             except (requests.RequestException, ValueError) as exc:
+                report_failure(exc)
                 LOG.warning("dvdcompare enrich by url failed url=%r: %s", url, exc)
                 return None
-            except Exception:
+            except Exception as exc:
+                report_failure(exc)
                 LOG.exception("dvdcompare enrich by url unexpected error url=%r", url)
                 return None
         else:
             try:
                 top = self._client.get_edition_by_fid(fid)
             except requests.RequestException as exc:
+                report_failure(exc)
                 LOG.warning("dvdcompare enrich by fid failed fid=%r: %s", fid, exc)
                 return None
-            except Exception:
+            except Exception as exc:
+                report_failure(exc)
                 LOG.exception("dvdcompare enrich by fid unexpected error fid=%r", fid)
                 return None
 

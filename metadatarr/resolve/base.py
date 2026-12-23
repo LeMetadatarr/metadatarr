@@ -237,8 +237,9 @@ class MetadataProvider(ABC):
         ambiguous person searches).
 
         The resolver caches the answer, empty ones included. Let an upstream
-        failure raise: the resolver records it and asks again next time. A
-        caught failure returned as ``[]`` is cached as "no match".
+        failure raise, or pass it to
+        :func:`~metadatarr.transport.report_failure` where it is caught: the
+        resolver records it and asks again later.
         """
         try:
             match = self.lookup(signals)

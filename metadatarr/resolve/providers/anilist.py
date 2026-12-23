@@ -15,7 +15,7 @@ from mediavocab.models import ExternalIds
 from mediavocab.models.signals import Signals
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
 from metadatarr.catalog._http import ANILIST_INTERVAL
-from metadatarr.transport import make_session
+from metadatarr.transport import make_session, report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.anilist")
 _SESSION = make_session({"graphql.anilist.co": ANILIST_INTERVAL})
@@ -93,6 +93,7 @@ class AniListProvider(MetadataProvider):
             resp.raise_for_status()
             data = resp.json()
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("anilist lookup failed: %s", exc)
             return None
 

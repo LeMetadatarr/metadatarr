@@ -40,6 +40,7 @@ from .models import (
 )
 from bs4 import BeautifulSoup
 from urllib.parse import quote_plus
+from metadatarr.transport import report_failure
 
 
 class ArrMetadataClient:
@@ -67,6 +68,7 @@ class ArrMetadataClient:
             response.raise_for_status()
             return response.json()
         except Exception as e:
+            report_failure(e)
             LOG.warning("ArrMetadataClient request failed for %s: %s", url, e)
             return [] if "search" in url else {}
 
@@ -146,7 +148,8 @@ class BookInfoClient:
             if not r.content:
                 return None
             return r.json()
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             return None
 
     def search(self, query: str) -> List[BookInfoSearchHit]:
@@ -197,7 +200,8 @@ class OpenLibraryClient:
             r = self._session.get(f"{self.base_url}{path}", headers=self.headers, params=params, timeout=self.timeout)
             r.raise_for_status()
             return r.json() if r.content else None
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             return None
 
     def search(self, query: str, limit: int = 10) -> List[OpenLibrarySearchHit]:
@@ -268,6 +272,7 @@ class AnnasArchiveClient:
             except Exception:
                 continue
         
+        report_failure(requests.ConnectionError("no mirror of Anna's Archive answered"))
         return []
 
     # Fallback column positions for the ``display=table`` view, used when the
@@ -1349,7 +1354,8 @@ class DiscogsClient:
         try:
             data = self._get(f"/releases/{release_id}")
             return DiscogsRelease.model_validate(data)
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             return None
 
     def get_master(self, master_id: int) -> Optional[dict]:
@@ -1361,7 +1367,8 @@ class DiscogsClient:
         """
         try:
             return self._get(f"/masters/{master_id}")
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             return None
 
     def get_master_versions(self, master_id: int, *,
@@ -1376,5 +1383,6 @@ class DiscogsClient:
             data = self._get(f"/masters/{master_id}/versions",
                              params={"per_page": per_page, "page": 1})
             return data.get("versions", [])
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             return []

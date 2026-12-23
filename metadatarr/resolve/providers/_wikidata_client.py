@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, List, Optional, Tuple
 
-from metadatarr.transport import make_session
+from metadatarr.transport import make_session, report_failure
 
 API = "https://www.wikidata.org/w/api.php"
 
@@ -69,9 +69,10 @@ class WikidataClient:
             r = self._session.get(API, params=params, timeout=20)
             r.raise_for_status()
             data = r.json()
-        except Exception:
+        except Exception as exc:
             if self.raise_errors:
                 raise
+            report_failure(exc)
             return None
         return data if isinstance(data, dict) else None
 

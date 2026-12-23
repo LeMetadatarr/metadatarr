@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any, List, Optional
 
 from metadatarr.models import TVmazeShow
-from metadatarr.transport import make_session
+from metadatarr.transport import make_session, report_failure
 
 BASE = "https://api.tvmaze.com"
 
@@ -23,7 +23,8 @@ class TVmazeClient:
             r = self._session.get(f"{BASE}{path}", params=params or None, timeout=10)
             r.raise_for_status()
             return r.json()
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             return None
 
     def search_shows(self, query: str) -> List[TVmazeShow]:

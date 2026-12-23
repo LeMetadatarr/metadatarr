@@ -25,6 +25,7 @@ from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType
 from mediavocab.models.signals import Signals, match_quality
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.servarr_proxy")
 
@@ -80,10 +81,12 @@ class ServarrProxyProvider(MetadataProvider):
                     return got
             return None
         except requests.RequestException as exc:
+            report_failure(exc)
             LOG.warning("servarr-proxy lookup failed query=%r medium=%s: %s",
                         signals.title, signals.medium, exc)
             return None
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             LOG.exception("servarr-proxy lookup unexpected error query=%r medium=%s",
                           signals.title, signals.medium)
             return None
@@ -211,9 +214,11 @@ class ServarrProxyProvider(MetadataProvider):
             try:
                 edition = self._ol.get_edition_by_isbn(isbn)
             except requests.RequestException as exc:
+                report_failure(exc)
                 LOG.warning("servarr-proxy get_edition_by_isbn failed isbn=%r: %s", isbn, exc)
                 edition = None
-            except Exception:
+            except Exception as exc:
+                report_failure(exc)
                 LOG.exception("servarr-proxy get_edition_by_isbn unexpected error isbn=%r", isbn)
                 edition = None
             if edition is not None:
@@ -229,9 +234,11 @@ class ServarrProxyProvider(MetadataProvider):
             try:
                 work = self._ol.get_work(external_ids.olid)
             except requests.RequestException as exc:
+                report_failure(exc)
                 LOG.warning("servarr-proxy get_work failed olid=%r: %s", external_ids.olid, exc)
                 work = None
-            except Exception:
+            except Exception as exc:
+                report_failure(exc)
                 LOG.exception("servarr-proxy get_work unexpected error olid=%r", external_ids.olid)
                 work = None
             if work is None:

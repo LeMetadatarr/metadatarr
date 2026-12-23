@@ -7,6 +7,7 @@ from mediavocab.models import ExternalIds
 from mediavocab.models.signals import Signals
 from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
 from metadatarr.resolve.providers._pymal_common import LOG, _pymal_client_factory
+from metadatarr.transport import report_failure
 
 
 class PymalPersonProvider(ScraperBackedProvider):
@@ -23,6 +24,7 @@ class PymalPersonProvider(ScraperBackedProvider):
             import pymal as _pymal
             person = _pymal.get_person(external_ids.mal_person_id)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("pymal_person enrich failed for mal_person_id=%s: %s",
                         external_ids.mal_person_id, exc)
             return None

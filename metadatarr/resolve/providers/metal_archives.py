@@ -22,6 +22,7 @@ from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, match_quality
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.metal_archives")
 
@@ -88,6 +89,7 @@ class MetalArchivesProvider(ScraperBackedProvider):
         try:
             hits = self._search(signals)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("metal-archives song search failed: %s", exc)
             return None
         if not hits:
@@ -165,6 +167,7 @@ class MetalArchivesProvider(ScraperBackedProvider):
                 links = self._client.get_links(int(external_ids.metal_archives_band),
                                                entity_type="band")
             except Exception as exc:
+                report_failure(exc)
                 LOG.warning("metal-archives band links failed: %s", exc)
                 links = None
             self._absorb_links(links, out)
@@ -175,6 +178,7 @@ class MetalArchivesProvider(ScraperBackedProvider):
                 links = self._client.get_links(int(external_ids.metal_archives_release),
                                                entity_type="album")
             except Exception as exc:
+                report_failure(exc)
                 LOG.warning("metal-archives release links failed: %s", exc)
                 links = None
             self._absorb_links(links, out)

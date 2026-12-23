@@ -14,7 +14,7 @@ from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
 from mediavocab.models.signals import Signals
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
-from metadatarr.transport import discard_cached, make_session
+from metadatarr.transport import discard_cached, make_session, report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.librivox")
 _SESSION = make_session()
@@ -68,6 +68,7 @@ class LibriVoxProvider(MetadataProvider):
                 resp.raise_for_status()
                 data = resp.json()
             except Exception as exc:
+                report_failure(exc)
                 LOG.warning("librivox lookup failed: %s", exc)
                 if resp is not None:
                     discard_cached(_SESSION, resp)

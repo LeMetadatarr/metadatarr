@@ -18,6 +18,7 @@ from metadatarr.resolve.providers._tvmaze_client import TVmazeClient
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, match_quality
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.tvmaze")
 
@@ -39,6 +40,7 @@ class TVmazeProvider(MetadataProvider):
         try:
             results = self._client.search_shows(signals.title)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("tvmaze search failed: %s", exc)
             return None
 
@@ -108,12 +110,14 @@ class TVmazeProvider(MetadataProvider):
         if external_ids.tvdb:
             try:
                 show = self._client.lookup_by_thetvdb(int(external_ids.tvdb))
-            except Exception:
+            except Exception as exc:
+                report_failure(exc)
                 show = None
         if show is None and external_ids.imdb:
             try:
                 show = self._client.lookup_by_imdb(external_ids.imdb)
-            except Exception:
+            except Exception as exc:
+                report_failure(exc)
                 show = None
         if show is None:
             return None

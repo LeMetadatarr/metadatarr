@@ -32,6 +32,7 @@ from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
 from mediavocab import MediaType
 from mediavocab.models.signals import Signals
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.youtube")
 
@@ -68,6 +69,7 @@ class YouTubeProvider(MetadataProvider):
             results = search_yt(signals.title, as_dict=True, max_res=3)
             top = next((r for r in results if "videoId" in r), None)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("youtube search failed: %s", exc)
             return None
 
