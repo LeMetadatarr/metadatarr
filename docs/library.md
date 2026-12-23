@@ -127,7 +127,8 @@ no date is not renamed. The command reports it as `skipped-no-number`.
 
 In a pattern, `{episode}` of a double episode is `01-E02`, so
 `{season}x{episode}` gives `01x01-E02`. A later run reads that name back with
-both numbers.
+both numbers when a small `x` stands directly between the numbers and the season
+has one or two digits.
 
 A move does not overwrite a file. A dry run shows `skipped-exists` for a second
 file with the same target. A move does not work across filesystems. The `.nfo`
@@ -153,7 +154,8 @@ metadatarr tag-library --path /media/Movies --undo-rename
 `--write-tags` writes the title, artist, date, genre, album, ISRC and MusicBrainz
 id that it knows into the tags of a matched music file. This changes the file and
 replaces the old values of these tags. It works for `.mp3`, `.flac`, `.m4a`,
-`.ogg`, `.opus` and `.wav` files. A `.wav` file holds them as ID3 frames. An
+`.ogg`, `.opus` and `.wav` files. A `.wav` file holds them as ID3 frames, and a `.wav`
+whose chunk sizes do not fit the file reports an error and stays as it is. An
 `.aac` file reports an error.
 `--backup-tags` saves the old tags to `<file>.origtags.json` before the first
 change. With `--rename`, that file moves with the media file, and

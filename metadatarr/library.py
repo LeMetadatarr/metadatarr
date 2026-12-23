@@ -414,6 +414,15 @@ _CROSS_DOUBLE_RE = re.compile(r"(?<!\d)(\d{1,2})x(\d{2,3})((?:-?E\d{2,3})+)(?![0
 _SEASON_MARKER_RE = re.compile(r"(?i)s\d{4}[ ._-]?e\d|(?:19|20)\d\dx\d{1,2}(?!\d)")
 
 
+def _cross_double(stem: str) -> Optional["re.Match"]:
+    """The ``{season}x{episode}`` double episode in *stem*; its later numbers
+    are all above the first, which keeps codec and release numbers out."""
+    found = _CROSS_DOUBLE_RE.search(stem)
+    if found and all(int(n) > int(found[2]) for n in re.findall(r"\d+", found[3])):
+        return found
+    return None
+
+
 def _sure_date(stem: str) -> Optional[str]:
     """The date in *stem* as ``YYYY-MM-DD``, only when it has one reading: a
     year of four digits first, or last with one of the other numbers above 12,
@@ -451,7 +460,7 @@ def _episode_number(path: Path, signals: Signals) -> Optional[str]:
     own = _OWN_NAME_RE.match(path.stem)
     if own and own["number"]:
         return own["number"]
-    cross = _CROSS_DOUBLE_RE.search(path.stem)  # guessit drops the later numbers
+    cross = _cross_double(path.stem)  # guessit drops the later numbers
     if cross:
         return f"S{int(cross[1]):02d}E{cross[2]}{cross[3]}"
     guess: Dict[str, Any] = {}
@@ -515,11 +524,17 @@ def extract_signals(file: LocalMediaFile, *, probe: bool = True) -> Signals:
             signals = _guessit_video_signals(file.path)
             if signals is None:
                 signals = _parse_video_filename(stem)
-            cross = _CROSS_DOUBLE_RE.search(stem)
-            if cross:  # guessit: a film, or the first number only
+            cross = _cross_double(stem)
+            if cross:
+                # the same name with its first number as S01E02, which guessit reads
+                single = file.path.with_name(
+                    f"{stem[:cross.start()]}S{int(cross[1]):02d}E{cross[2]}{stem[cross.end():]}{file.path.suffix}")
+                parsed = _guessit_video_signals(single) or _parse_video_filename(single.stem)
+                if signals.medium != MediaType.EPISODIC_SERIES:  # read as a film
+                    signals = parsed
+                # the year too: a pattern with {year} must find it again
                 signals = signals.model_copy(update={
-                    "title": _clean_title(stem[:cross.start()]) or signals.title,
-                    "season": int(cross[1]), "episode": None, "medium": MediaType.EPISODIC_SERIES})
+                    "season": int(cross[1]), "episode": int(cross[2]), "year": parsed.year})
             if _DATED_NAME_RE.search(stem):  # guessit: a film, when it has a year too
                 signals = signals.model_copy(update={"medium": MediaType.EPISODIC_SERIES})
         return _apply_ffprobe_overrides(signals, file.path) if probe else signals
@@ -765,6 +780,25 @@ def _backup_tags_sidecar(path: Path, tags: Dict[str, Any]) -> None:
         LOG.warning("write-tags: failed to write backup sidecar for %s: %s", path, exc)
 
 
+def _check_riff(path: Path) -> None:
+    """Raise ``ValueError`` unless the RIFF file and each of its chunks, with
+    padding, end inside *path*. Writing tags into any other ``.wav`` moves audio."""
+    size = path.stat().st_size
+    with path.open("rb") as fh:
+        head = fh.read(12)
+        end = 8 + int.from_bytes(head[4:8], "little")
+        fits = head[:4] == b"RIFF" and head[8:] == b"WAVE" and end <= size
+        position = 12
+        while fits and position < end:
+            fh.seek(position)
+            chunk = fh.read(8)
+            position += 8 + int.from_bytes(chunk[4:], "little")
+            position += position & 1
+            fits = len(chunk) == 8 and position <= size
+    if not fits:
+        raise ValueError("not a .wav whose chunk sizes fit the file; nothing is written")
+
+
 def _write_music_tags(path: Path, *, fields: Dict[str, str],
                       isrc: Optional[str], mb_recording_id: Optional[str],
                       backup_tags: bool) -> None:
@@ -778,6 +812,8 @@ def _write_music_tags(path: Path, *, fields: Dict[str, str],
     tag block.
     """
     ext = path.suffix.lower()
+    if ext == ".wav":
+        _check_riff(path)
 
     if ext == ".mp3":
         from mutagen.easyid3 import EasyID3
@@ -1286,7 +1322,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                 rename_action="skipped-exists" if rename else "off",
             )
 
-    if not file.path.exists():  # moved or deleted since the scan
+    if not os.path.lexists(file.path):  # moved or deleted since the scan; a dead link stays
         return TagResult(path=file.path, matched=False, external_ids=None,
                          nfo_path=None, action="skipped", note="the file is gone")
 
