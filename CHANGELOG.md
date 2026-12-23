@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.5a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.5a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.4a1...1.0.5a1)
+
+**Merged pull requests:**
+
+- fix: keep the API key out of the debug log and error texts [\#147](https://github.com/LeMetadatarr/metadatarr/pull/147) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.4a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.4a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.3a1...1.0.4a1)
@@ -504,17 +512,9 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.9.0a1...0.10.0a1)
 
-**Merged pull requests:**
-
-- feat: migrate scrapers batch 3 \(wikidata, pubchem, who\_inn, chembl, dailymed, wiktionary, listennotes, anilist\_crawl\) [\#42](https://github.com/LeMetadatarr/metadatarr/pull/42) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.9.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.9.0a1) (2026-08-03)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.8.0a2...0.9.0a1)
-
-**Merged pull requests:**
-
-- feat: migrate scrapers batch 2 \(musicbrainz, anilist, metal, gutenberg, podcastindex, radiobrowser, audiodb\) [\#41](https://github.com/LeMetadatarr/metadatarr/pull/41) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.8.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.8.0a2) (2026-08-03)
 
