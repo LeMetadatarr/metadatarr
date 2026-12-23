@@ -1,12 +1,13 @@
 # Changelog
 
-## [1.0.8a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.8a1) (2026-12-23)
+## [1.0.9a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.9a1) (2026-12-23)
 
-[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.7a1...1.0.8a1)
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.7a1...1.0.9a1)
 
 **Merged pull requests:**
 
 - fix: match an 11-letter title, use --min-confidence and write the m4a album [\#158](https://github.com/LeMetadatarr/metadatarr/pull/158) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- fix: keep the folder and the episode number when a file is renamed [\#157](https://github.com/LeMetadatarr/metadatarr/pull/157) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 ## [1.0.7a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.7a1) (2026-12-23)
 
@@ -479,10 +480,6 @@
 ## [0.12.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.12.0a1) (2026-08-04)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.11.0a2...0.12.0a1)
-
-**Merged pull requests:**
-
-- feat: HTTP server, REST API, WebUI and Docker [\#49](https://github.com/LeMetadatarr/metadatarr/pull/49) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.11.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.11.0a2) (2026-08-04)
 
