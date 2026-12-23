@@ -105,4 +105,4 @@ register(MyProvider())
 ```
 
 ---
-[← Entity resolution](resolve.md) · [Home](README.md) · [Models reference →](models.md)
+[← Entity resolution](resolve.md) · [Home](index.md) · [Models reference →](models.md)

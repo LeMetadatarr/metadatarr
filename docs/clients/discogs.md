@@ -208,4 +208,4 @@ that case (not swallowed silently, unlike the scraper clients).
   These are available in `result.external_ids.extra` after a `resolve()` call.
 
 ---
-[← DVDCompareClient](dvdcompare.md) · [Home](../README.md) · [Physical disc guide →](../physical-disc.md)
+[← DVDCompareClient](dvdcompare.md) · [Home](../index.md) · [Physical disc guide →](../physical-disc.md)

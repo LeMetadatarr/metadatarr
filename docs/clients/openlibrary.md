@@ -151,4 +151,4 @@ See [Models reference → OpenLibrary*](../models.md#openlibrary).
   as a strong-but-not-authoritative source.
 
 ---
-[← BookInfoClient](bookinfo.md) · [Home](../README.md) · [AnnasArchiveClient →](annas-archive.md)
+[← BookInfoClient](bookinfo.md) · [Home](../index.md) · [AnnasArchiveClient →](annas-archive.md)

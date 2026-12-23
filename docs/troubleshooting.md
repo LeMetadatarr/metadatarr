@@ -32,7 +32,7 @@ package that is not installed is normal and is logged at `DEBUG`.
 
 ## "I get an empty list / `None` for everything"
 
-metadatarr [swallows all errors](getting-started.md#failure-modes) by design, so an
+metadatarr [swallows all errors](getting-started.md#failures) by design, so an
 empty list can mean any of:
 
 1. **Genuine no-match.** Search the same term in the upstream's web UI:
@@ -173,4 +173,4 @@ OpenLibraryClient().search("dune")
 You'll see every HTTP request line and response status on stderr.
 
 ---
-[← Recipes](recipes.md) · [Home](README.md) · [Adding a provider →](add-provider.md)
+[← Recipes](recipes.md) · [Home](index.md) · [Adding a provider →](add-provider.md)

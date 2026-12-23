@@ -116,4 +116,4 @@ rreading-glasses output) and `camelCase` (some self-hosted forks use this).
   classification.
 
 ---
-[← ArrMetadataClient](arr-metadata.md) · [Home](../README.md) · [OpenLibraryClient →](openlibrary.md)
+[← ArrMetadataClient](arr-metadata.md) · [Home](../index.md) · [OpenLibraryClient →](openlibrary.md)
