@@ -93,7 +93,7 @@ def cmd_tag_library(args: argparse.Namespace) -> int:
             renamed += 1
         elif r.rename_action == "would-rename":
             would_rename += 1
-        elif r.rename_action in ("skipped-unmatched", "skipped-exists"):
+        elif r.rename_action in ("skipped-unmatched", "skipped-exists", "skipped-no-number"):
             rename_skipped += 1
         if r.tags_written == "written":
             tags_written += 1
@@ -223,13 +223,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_tag.set_defaults(no_nfo=False)
     p_tag.add_argument("--dry-run", action="store_true",
                        help="report what would be written without writing anything")
-    p_tag.add_argument("--min-confidence", type=float, default=0.5)
+    p_tag.add_argument("--min-confidence", type=float,
+                       help="reject a title-search match below this confidence")
     p_tag.add_argument("--no-skip-extras", action="store_true",
                        help="also tag trailers/samples/extras (skipped by default)")
     p_tag.add_argument("--rename", action="store_true",
                        help="DESTRUCTIVE, opt-in: also rename/organize confidently-"
                             "matched media files (and their .nfo) to a clean "
-                            "'Title (Year) {tmdb-id}' convention. Off by default. "
+                            "'Title (Year) {tmdb-id}' convention, with '- SxxEyy' "
+                            "for an episode. Off by default. "
                             "Combine with --dry-run to preview without moving "
                             "anything. Never renames an unmatched file and never "
                             "overwrites an existing file at the target path.")
@@ -304,7 +306,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_watch.add_argument("--no-nfo", dest="no_nfo", action="store_true",
                          help="resolve only, do not write .nfo sidecars")
     p_watch.set_defaults(no_nfo=False)
-    p_watch.add_argument("--min-confidence", type=float, default=0.5)
+    p_watch.add_argument("--min-confidence", type=float,
+                         help="reject a title-search match below this confidence")
     p_watch.add_argument("--no-skip-extras", action="store_true",
                          help="also tag trailers/samples/extras (skipped by default)")
     p_watch.add_argument("--rename", action="store_true",

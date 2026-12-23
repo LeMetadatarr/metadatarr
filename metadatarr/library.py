@@ -103,9 +103,15 @@ class LocalMediaFile:
     kind: Literal["video", "music"]
 
 
-def _is_extra_path(path: Path) -> bool:
-    """True if *path* is a Jellyfin/Kodi local-extra (trailer/sample/etc)."""
-    for part in path.parent.parts:
+def _is_extra_path(path: Path, root: Path = Path()) -> bool:
+    """True if *path* is a Jellyfin/Kodi local-extra (trailer/sample/etc).
+
+    Folder names count only below *root*.
+    """
+    folder = path.parent
+    if root in path.parents:
+        folder = folder.relative_to(root)
+    for part in folder.parts:
         if part.lower() in _EXTRAS_DIR_NAMES:
             return True
     stem = path.stem
@@ -141,7 +147,7 @@ def scan(root: str, *, media: str = "both", skip_extras: bool = True,
             is_media = (want_video and ext in VIDEO_EXTS) or (want_music and ext in AUDIO_EXTS)
             if not is_media:
                 continue
-            if skip_extras and _is_extra_path(path):
+            if skip_extras and _is_extra_path(path, root_path):
                 if stats is not None:
                     stats["skipped_extras"] = stats.get("skipped_extras", 0) + 1
                 LOG.debug("skipping extra: %s", path)
@@ -389,6 +395,52 @@ def _full_title_candidate(stem: str) -> Optional[str]:
     return _parse_video_filename(stem).title
 
 
+# A name that ``build_rename_target`` wrote with a TMDB id.
+_OWN_NAME_RE = re.compile(
+    r"^(?P<title>[^\[\]{}]+?) \((?P<year>(?:19|20)\d\d)\) \{tmdb-\d+\}"
+    r"(?: - (?P<number>S(?P<season>\d{2,})E(?P<episode>\d{2,})(?P<more>(?:-?E\d{2,})*)"
+    r"|\d{4}-\d\d-\d\d))?$")
+_DATED_NAME_RE = re.compile(r" - (?:19|20)\d\d-\d\d-\d\d$")
+# For the number of an episode when guessit does not give one.
+_EPISODES_RE = re.compile(r"[Ss](\d{1,2})((?:[ ._-]?[EeXx]\d{1,3}|-\d{1,3}(?![0-9A-Za-z]))+)")
+_DATE_RE = re.compile(r"(?<!\d)((?:19|20)\d\d)[ ._-](\d\d)[ ._-](\d\d)(?!\d)")
+
+
+def _episode_number(path: Path, signals: Signals) -> Optional[str]:
+    """What the new name of an episode says about which one it is: ``S01E02``,
+    ``S01E01-E02`` or the date of a daily show. ``None`` when *path* gives
+    neither."""
+    own = _OWN_NAME_RE.match(path.stem)
+    if own and own["number"]:
+        return own["number"]
+    guess: Dict[str, Any] = {}
+    if _guessit is not None:
+        try:
+            guess = _guessit.guessit(path.name)
+        except Exception:
+            LOG.exception("guessit failed on %s", path)
+    season, episode = guess.get("season"), guess.get("episode")
+    if not (isinstance(season, int) and episode is not None):
+        m = _EPISODES_RE.search(path.stem)
+        if m:
+            season, episode = int(m[1]), [int(n) for n in re.findall(r"\d+", m[2])]
+            if "-" in m[2]:
+                episode = list(range(min(episode), max(episode) + 1))
+    if not (isinstance(season, int) and episode is not None):
+        date = _DATE_RE.search(path.stem)
+        if date:
+            return "-".join(date.groups())
+        season, episode = signals.season, signals.episode
+    if season is None or episode is None:
+        return None
+    first, *rest = sorted(set(episode if isinstance(episode, list) else [episode]))
+    if rest and rest == list(range(first + 1, rest[-1] + 1)):
+        more = f"-E{rest[-1]:02d}"
+    else:
+        more = "".join(f"E{n:02d}" for n in rest)
+    return f"S{season:02d}E{first:02d}{more}"
+
+
 def extract_signals(file: LocalMediaFile, *, probe: bool = True) -> Signals:
     """Build a ``Signals`` bag describing *file* for metadatarr resolution.
 
@@ -405,9 +457,21 @@ def extract_signals(file: LocalMediaFile, *, probe: bool = True) -> Signals:
     """
     stem = file.path.stem
     if file.kind == "video":
-        signals = _guessit_video_signals(file.path)
-        if signals is None:
-            signals = _parse_video_filename(stem)
+        own = _OWN_NAME_RE.match(stem)
+        if own:
+            # read the name back whole: guessit cuts a title at " - "
+            episodic = own["number"] is not None
+            signals = Signals(
+                title=own["title"], year=int(own["year"]) if own["year"] else None,
+                season=int(own["season"]) if own["season"] else None,
+                episode=int(own["episode"]) if own["episode"] and not own["more"] else None,
+                medium=MediaType.EPISODIC_SERIES if episodic else MediaType.MOVIE)
+        else:
+            signals = _guessit_video_signals(file.path)
+            if signals is None:
+                signals = _parse_video_filename(stem)
+            if _DATED_NAME_RE.search(stem):  # guessit: a film, when it has a year too
+                signals = signals.model_copy(update={"medium": MediaType.EPISODIC_SERIES})
         return _apply_ffprobe_overrides(signals, file.path) if probe else signals
 
     signals = _mutagen_music_signals(file.path) if probe else None
@@ -489,6 +553,9 @@ _YT_ID_BARE_RE = re.compile(r"^(" + _YT_ID_TOKEN + r")$")
 # 11-char run inside an ordinary title.
 _YT_ID_UNDERSCORE_RE = re.compile(r"(?<=_)(" + _YT_ID_TOKEN + r")(?=_)")
 
+# An 11-letter word (``Oppenheimer``, ``RATATOUILLE``) is a title, not an id.
+_PLAIN_WORD_RE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+")
+
 
 def extract_youtube_id(name: str) -> Optional[str]:
     """Extract a yt-dlp/TubeArchivist/tubesync ``[VIDEOID]``-style YouTube id.
@@ -497,7 +564,7 @@ def extract_youtube_id(name: str) -> Optional[str]:
     stripped). Recognizes, most-specific first:
 
     - ``Title [VIDEOID].ext`` (yt-dlp's default ``%(id)s`` output template)
-    - bare ``VIDEOID.ext`` (TubeArchivist)
+    - bare ``VIDEOID.ext`` (TubeArchivist), unless it is a plain word
     - ``..._VIDEOID_...`` underscore-delimited (tubesync)
 
     Deliberately conservative: a YouTube video id is *always* exactly 11
@@ -513,7 +580,7 @@ def extract_youtube_id(name: str) -> Optional[str]:
         return m.group(1)
 
     m = _YT_ID_BARE_RE.match(stem)
-    if m:
+    if m and not _PLAIN_WORD_RE.fullmatch(stem):
         return m.group(1)
 
     m = _YT_ID_UNDERSCORE_RE.search(stem)
@@ -593,7 +660,7 @@ class TagResult:
     # --rename outcome — always present, "off" when the feature isn't enabled.
     rename_action: Literal[
         "off", "renamed", "would-rename", "skipped-unmatched",
-        "skipped-exists", "error",
+        "skipped-exists", "skipped-no-number", "error",
     ] = "off"
     renamed_to: Optional[Path] = None
     # --write-tags outcome — always present, "off" when the feature isn't
@@ -614,7 +681,7 @@ class TagResult:
 # cover uniformly; freeform atoms (``----:...``) carry ISRC/MusicBrainz,
 # which have no reserved iTunes atom.
 _MP4_ATOM_MAP = {"title": "\xa9nam", "artist": "\xa9ART", "date": "\xa9day",
-                 "genre": "\xa9gen"}
+                 "genre": "\xa9gen", "album": "\xa9alb"}
 
 
 def _backup_tags_sidecar(path: Path, tags: Dict[str, Any]) -> None:
@@ -803,14 +870,15 @@ def _tmdb_id_from_external_ids(external_ids: Optional[Dict[str, Any]]) -> Option
 
 def build_rename_target(*, signals: Signals, media_kind: str,
                         external_ids: Optional[Dict[str, Any]],
-                        ext: str, pattern: Optional[str] = None) -> str:
+                        ext: str, pattern: Optional[str] = None,
+                        number: Optional[str] = None) -> str:
     """Build a sanitized target basename (incl. leading ``.``-extension).
 
     Built-in patterns, keyed by *media_kind* (Radarr/Jellyfin conventions):
 
     - ``movie``:    ``Title (Year) {tmdb-ID}.ext`` — ID omitted if unknown.
-    - ``episodic``: ``Title (Year) {tmdb-ID}.ext``, or ``Title - SxxEyy.ext``
-                    when a season/episode pair is known and no year/id is.
+    - ``episodic``: ``Title (Year) {tmdb-ID} - SxxEyy.ext``, each part
+                    omitted when unknown. *number* replaces ``SxxEyy``.
     - ``music``:    ``Artist - Title.ext``.
 
     *pattern*, when given, is a small ``{title}``/``{year}``/``{id}``/
@@ -845,37 +913,31 @@ def build_rename_target(*, signals: Signals, media_kind: str,
         base = f"{artist} - {title}" if artist else title
         return f"{_sanitize_name_component(base)}{ext}"
 
-    if media_kind == "episodic":
-        if year is not None or tmdb_id is not None:
-            year_part = f" ({year})" if year is not None else ""
-            id_part = f" {{tmdb-{tmdb_id}}}" if tmdb_id is not None else ""
-            base = f"{title}{year_part}{id_part}"
-        elif season is not None and episode is not None:
-            base = f"{title} - S{season:02d}E{episode:02d}"
-        else:
-            base = title
-        return f"{_sanitize_name_component(base)}{ext}"
-
-    # movie (default)
     year_part = f" ({year})" if year is not None else ""
     id_part = f" {{tmdb-{tmdb_id}}}" if tmdb_id is not None else ""
     base = f"{title}{year_part}{id_part}"
+    if number is None and season is not None and episode is not None:
+        number = f"S{season:02d}E{episode:02d}"
+    if media_kind == "episodic" and number:
+        base += f" - {number}"
     return f"{_sanitize_name_component(base)}{ext}"
 
 
 def _plan_rename_target(*, path: Path, signals: Signals, media_kind: str,
                         external_ids: Optional[Dict[str, Any]],
-                        pattern: Optional[str], folderize: bool) -> Path:
+                        pattern: Optional[str], folderize: bool,
+                        number: Optional[str] = None) -> Path:
     new_name = build_rename_target(
         signals=signals, media_kind=media_kind, external_ids=external_ids,
-        ext=path.suffix, pattern=pattern,
+        ext=path.suffix, pattern=pattern, number=number,
     )
     if folderize:
         folder_name = _sanitize_name_component(
             f"{_sanitize_name_component(signals.title or 'untitled')}"
             + (f" ({signals.year})" if signals.year is not None else "")
         )
-        return path.parent / folder_name / new_name
+        if path.parent.name != folder_name:  # else it stands there already
+            return path.parent / folder_name / new_name
     return path.parent / new_name
 
 
@@ -923,7 +985,8 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
                   external_ids: Optional[Dict[str, Any]],
                   dry_run: bool, rename_pattern: Optional[str],
                   rename_folder: bool,
-                  journal_path: Optional[Path] = None) -> "tuple[str, Optional[Path]]":
+                  journal_path: Optional[Path] = None,
+                  planned: Optional[Dict[Path, bool]] = None) -> "tuple[str, Optional[Path]]":
     """Compute (and, unless dry_run, perform) the rename for one file.
 
     Returns ``(rename_action, renamed_to)``. Never touches the media file's
@@ -935,30 +998,42 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
     move, if one happened) so it can later be undone — see
     :func:`undo_renames`. Dry-run and skipped/error outcomes are never
     journaled.
+
+    A dry run records in *planned* the names that its moves would take and
+    free, so a later file meets them as in a real run.
     """
     if not matched:
         return "skipped-unmatched", None
 
+    number = None
+    if media_kind == "episodic" and not rename_pattern:
+        number = _episode_number(path, signals)
+        if number is None:  # a name without it would not say which episode this is
+            return "skipped-no-number", None
     target = _plan_rename_target(
         path=path, signals=signals, media_kind=media_kind,
         external_ids=external_ids, pattern=rename_pattern,
-        folderize=rename_folder,
+        folderize=rename_folder, number=number,
     )
 
     # already correctly named/placed — nothing to move.
     if target == path:
         return ("would-rename" if dry_run else "renamed"), target
 
-    target_exists = False
-    if target.exists():
-        try:
-            target_exists = not target.samefile(path)
-        except OSError:
-            target_exists = True
+    planned = {} if planned is None else planned
+    target_exists = planned.get(target)  # None: no planned move touches the name
+    if target_exists is None:
+        target_exists = False
+        if target.exists():
+            try:
+                target_exists = not target.samefile(path)
+            except OSError:
+                target_exists = True
     if target_exists:
         return "skipped-exists", None
 
     if dry_run:
+        planned[target], planned[path] = True, False
         return "would-rename", target
 
     error = _move_atomic(path, target)
@@ -1015,18 +1090,29 @@ def _media_kind(signals: Signals) -> str:
     return "movie"
 
 
+def _confident(result, min_confidence: Optional[float]) -> bool:
+    """True unless every accepted catalogue match is below *min_confidence*."""
+    return min_confidence is None or any(
+        m.confidence >= min_confidence for m in result.accepted)
+
+
 def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
-            dry_run: bool = False, min_confidence: float = 0.5,
+            dry_run: bool = False, min_confidence: Optional[float] = None,
             rename: bool = False, rename_pattern: Optional[str] = None,
             rename_folder: bool = False, incremental: bool = False,
             force: bool = False,
             rename_journal: Optional[Path] = None,
-            write_tags: bool = False, backup_tags: bool = False) -> TagResult:
+            write_tags: bool = False, backup_tags: bool = False,
+            planned_renames: Optional[Dict[Path, bool]] = None) -> TagResult:
     """Resolve *file* via metadatarr and write (or preview) its ``.nfo``.
 
     Never raises: any failure to read/resolve the file is captured in the
     returned :class:`TagResult` (``action="error"``) so a bad file never
     aborts a batch run.
+
+    With ``min_confidence``, a title search matches only when an accepted
+    catalogue match has at least that confidence. Embedded ids, YouTube ids and
+    audio fingerprints carry no confidence.
 
     ``rename`` (default ``False``, opt-in) additionally renames/moves the
     media file — and its ``.nfo`` sidecar, if any — to a clean
@@ -1035,6 +1121,8 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
 
     - Only a CONFIDENT match (``matched=True``) is ever renamed — a
       filename-only guess never moves a file the run couldn't identify.
+    - An episode whose name gives no episode number and no date is not renamed
+      without a *rename_pattern* (``rename_action="skipped-no-number"``).
     - ``dry_run`` still applies: the planned rename is computed and
       reported via ``rename_action="would-rename"``/``renamed_to``, but
       nothing is moved.
@@ -1117,7 +1205,9 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
     # A "real" SxxEyy marker in the filename itself — never guessit's type
     # guess — is the only thing allowed to route a bare {tmdb-} tag to
     # tmdb_tv instead of the Radarr-convention default tmdb_movie.
-    is_true_episodic = bool(_SXXEXX_RE.search(file.path.stem))
+    # a dated name that this module wrote is an episode too
+    is_true_episodic = bool(_SXXEXX_RE.search(file.path.stem)
+                            or _DATED_NAME_RE.search(file.path.stem))
     seed_ids = extract_embedded_ids(str(file.path), is_true_episodic=is_true_episodic)
     if seed_ids is None and file.kind == "video":
         # No id in the filename — Radarr/Jellyfin sometimes stamp one into
@@ -1156,29 +1246,9 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                 external_ids = expanded_dict
         except Exception as exc:
             LOG.warning("metadatarr enrich failed for %s: %s", file.path, exc)
-    elif youtube_id is not None:
-        # The YouTube video id IS the canonical id for YouTube-sourced
-        # content — it's never in tmdb/imdb/tvdb. mediavocab's ExternalIds
-        # model has no dedicated video-id field yet (only
-        # ``youtube_channel_id``), so it's carried in the free-form
-        # ``extra`` dict.
-        # TODO: add a ``youtube_video`` field to mediavocab.ExternalIds.
-        external_ids = {"extra": {"youtube": youtube_id}}
-        matched = True
-        note = "matched (youtube id)"
-        # Optional: real title/uploader/upload-year via tutubo, in addition
-        # to (never instead of) the id — a network/parsing failure here
-        # must never downgrade the match, only skip the nicer title.
-        try:
-            enriched = _enrich_from_tutubo(youtube_id)
-        except Exception as exc:  # pragma: no cover — defensive belt+braces
-            LOG.info("youtube enrich failed for %s: %s", file.path, exc)
-            enriched = None
-        if enriched:
-            updates = {k: v for k, v in enriched.items() if v}
-            if updates:
-                signals = signals.model_copy(update=updates)
-    else:
+    # a bare 11-character name can be a title (``Oppenheimer``), so the
+    # title search comes first for it
+    elif youtube_id is None or youtube_id == file.path.stem:
         original_title = signals.title
         try:
             result = resolve(signals)
@@ -1187,7 +1257,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                     k: v for k, v in result.external_ids.model_dump().items()
                     if v and k != "extra"
                 }
-                if ids_dict:
+                if ids_dict and _confident(result, min_confidence):
                     external_ids = ids_dict
                     matched = True
                     signals = result.signals
@@ -1216,7 +1286,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                             k: v for k, v in alt_result.external_ids.model_dump().items()
                             if v and k != "extra"
                         }
-                        if alt_ids_dict:
+                        if alt_ids_dict and _confident(alt_result, min_confidence):
                             external_ids = alt_ids_dict
                             matched = True
                             signals = alt_result.signals
@@ -1231,7 +1301,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
         # identified from the audio itself via Shazam (metadatarr.identify).
         # Optional — only runs when the ``[identify]`` extra (xazam) is
         # installed; any failure degrades silently to a filename-only nfo.
-        if not matched and file.kind == "music":
+        if not matched and file.kind == "music" and youtube_id is None:
             try:
                 from metadatarr.identify import identify_audio
             except ImportError:
@@ -1256,6 +1326,28 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                     LOG.info("audio fingerprint identify failed for %s: %s",
                              file.path, exc)
 
+    if youtube_id is not None and not matched:
+        # The YouTube video id IS the canonical id for YouTube-sourced
+        # content — it's never in tmdb/imdb/tvdb. mediavocab's ExternalIds
+        # model has no dedicated video-id field yet (only
+        # ``youtube_channel_id``), so it's carried in the free-form
+        # ``extra`` dict.
+        # TODO: add a ``youtube_video`` field to mediavocab.ExternalIds.
+        external_ids = {"extra": {"youtube": youtube_id}}
+        matched = True
+        note = "matched (youtube id)"
+        # Optional: real title/uploader/upload-year via tutubo, in addition
+        # to (never instead of) the id — a network/parsing failure here
+        # must never downgrade the match, only skip the nicer title.
+        try:
+            enriched = _enrich_from_tutubo(youtube_id)
+        except Exception as exc:  # pragma: no cover — defensive belt+braces
+            LOG.info("youtube enrich failed for %s: %s", file.path, exc)
+            enriched = None
+        if enriched:
+            updates = {k: v for k, v in enriched.items() if v}
+            if updates:
+                signals = signals.model_copy(update=updates)
     media_kind = _media_kind(signals)
 
     if not signals.title:
@@ -1273,14 +1365,19 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                          tags_written=tags_written, tags_note=tags_note)
 
     def _do_rename(nfo_path_for_rename: Optional[Path]) -> "tuple[str, Optional[Path]]":
+        nonlocal note
         if not rename:
             return "off", None
-        return _apply_rename(
+        outcome = _apply_rename(
             path=file.path, nfo_path=nfo_path_for_rename, matched=matched,
             signals=signals, media_kind=media_kind, external_ids=external_ids,
             dry_run=dry_run, rename_pattern=rename_pattern,
             rename_folder=rename_folder, journal_path=rename_journal,
+            planned=planned_renames,
         )
+        if outcome[0] == "skipped-no-number":
+            note = f"{note or 'matched'}; not renamed: no episode number or date in the name"
+        return outcome
 
     def _do_write_tags() -> "tuple[str, str]":
         if not write_tags:
@@ -1292,12 +1389,17 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
             dry_run=dry_run, backup_tags=backup_tags,
         )
 
-    if not write_nfo:
+    # no .nfo for an unmatched plain word of the length of a YouTube id: an
+    # incremental run would not search its title again
+    id_like_word = (not matched and len(file.path.stem) == 11
+                    and _PLAIN_WORD_RE.fullmatch(file.path.stem) is not None)
+    if not write_nfo or id_like_word:
         rename_action, renamed_to = _do_rename(None)
         tags_written, tags_note = _do_write_tags()
         return TagResult(path=file.path, matched=matched,
                          external_ids=external_ids, nfo_path=None,
-                         action="skipped", note=note or "--no-nfo",
+                         action="skipped",
+                         note=note or ("no match" if id_like_word else "--no-nfo"),
                          rename_action=rename_action, renamed_to=renamed_to,
                          tags_written=tags_written, tags_note=tags_note)
 
@@ -1345,7 +1447,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
 
 
 def tag_library(root: str, *, media: str = "both", write_nfo: bool = True,
-                dry_run: bool = False, min_confidence: float = 0.5,
+                dry_run: bool = False, min_confidence: Optional[float] = None,
                 skip_extras: bool = True,
                 rename: bool = False, rename_pattern: Optional[str] = None,
                 rename_folder: bool = False,
@@ -1389,6 +1491,7 @@ def tag_library(root: str, *, media: str = "both", write_nfo: bool = True,
     if rename and not dry_run:
         journal_path = Path(rename_journal) if rename_journal else default_journal_path(root)
 
+    planned_renames: Dict[Path, bool] = {}
     results: List[TagResult] = []
     for file in scan(root, media=media, skip_extras=skip_extras, stats=stats):
         result = tag_file(file, write_nfo=write_nfo, dry_run=dry_run,
@@ -1397,7 +1500,8 @@ def tag_library(root: str, *, media: str = "both", write_nfo: bool = True,
                           rename_folder=rename_folder,
                           incremental=incremental, force=force,
                           rename_journal=journal_path,
-                          write_tags=write_tags, backup_tags=backup_tags)
+                          write_tags=write_tags, backup_tags=backup_tags,
+                          planned_renames=planned_renames)
         if incremental and result.note == "already tagged (incremental)" and stats is not None:
             stats["skipped_existing"] = stats.get("skipped_existing", 0) + 1
         results.append(result)
@@ -1409,7 +1513,7 @@ def tag_library(root: str, *, media: str = "both", write_nfo: bool = True,
 # ---------------------------------------------------------------------------
 
 def watch_library(root: str, *, interval: float, media: str = "both",
-                  write_nfo: bool = True, min_confidence: float = 0.5,
+                  write_nfo: bool = True, min_confidence: Optional[float] = None,
                   skip_extras: bool = True,
                   rename: bool = False, rename_pattern: Optional[str] = None,
                   rename_folder: bool = False,
