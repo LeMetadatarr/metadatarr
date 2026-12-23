@@ -106,8 +106,9 @@ class MyCatalogueProvider(ScraperBackedProvider):
 ```
 
 - `client_factory` performs the import inside itself. An `ImportError` marks
-  the provider unavailable silently; any other exception logs a warning and
-  marks it unavailable.
+  the provider unavailable: a missing package logs at `DEBUG`, and an installed
+  package that fails to import logs a `WARNING`. Any other exception logs a
+  warning and marks it unavailable.
 - The base `lookup()` returns `None` without calling `_lookup()` when the
   provider is unavailable, so `_lookup()` uses `self._client` directly.
 - The base `lookup()` also returns `None` when `signals.medium` is set and is
@@ -237,7 +238,8 @@ underscores. Leave out what the source does not state. When two providers name
 the same entity, consolidation keeps the first provider's value for each key
 and adds the keys only the second one states.
 
-All overrides follow the same never-raise contract as `lookup()`.
+A failure that you catch in an override goes to `report_failure()`, as in
+`lookup()`.
 
 ### 7. `register()`
 
@@ -256,7 +258,7 @@ names either a module or a callable that takes no arguments:
 [project]
 name = "metadatarr-example"
 version = "0.1.0"
-dependencies = ["metadatarr"]
+dependencies = ["metadatarr>=1.0.9a1"]
 
 [project.entry-points."metadatarr.providers"]
 example = "metadatarr_example.provider"          # a module, or

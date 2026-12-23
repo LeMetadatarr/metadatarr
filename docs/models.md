@@ -7,10 +7,9 @@ verify: python ../.github/scripts/check_examples.py
 see: getting-started.md
 -->
 
-All models live in `metadatarr.models` and are Pydantic V2 `BaseModel`s. Every
-model uses `model_config = ConfigDict(populate_by_name=True)` so you can
-construct them either by alias (the upstream JSON shape) or by canonical
-Python name.
+All models live in `metadatarr.models` and are Pydantic V2 `BaseModel`s. Most models
+take the JSON name or the Python name of a field. `BookInfoSearchHit` takes only
+the JSON names.
 
 ## Servarr (TV / movies / music)
 
@@ -122,7 +121,8 @@ Used by `BookInfoClient` (rreading-glasses).
 ## OpenLibrary
 
 Used by `OpenLibraryClient`. All `key` fields are bare OLIDs: leading
-`/works/`, `/authors/`, `/books/`, `/languages/` prefixes are stripped.
+`/works/`, `/authors/`, `/books/`, `/languages/` prefixes are stripped, except
+from `work_key` of a search hit.
 
 ### `OpenLibrarySearchHit`
 
