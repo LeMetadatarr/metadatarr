@@ -24,7 +24,9 @@ File format — TOML, one section per entity::
     soundcloud_user_id      = "987654"
     musicbrainz_artist      = "some-mbid-uuid"
 
-Every key except ``name`` is treated as an identifier.  Keys must match
+``override = true`` in a section makes its values win over the live ones.
+
+Every other key except ``name`` is treated as an identifier.  Keys must match
 field names in :class:`~mediavocab.models.ExternalIds` or any
 ``extra.*`` key a provider emits.
 
@@ -42,7 +44,7 @@ import threading
 import tomllib
 from importlib import resources
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import urlsplit
 
 from metadatarr.resolve.entities import EntityRole
@@ -93,11 +95,11 @@ class MappingEntry:
     Consumers can filter on ``score`` before applying.
     """
 
-    __slots__ = ("role", "name", "identifiers", "score")
+    __slots__ = ("role", "name", "identifiers", "score", "overrides")
 
     def __init__(self, role: EntityRole, name: Optional[str],
                  identifiers: Dict[str, str],
-                 score: float = 1.0) -> None:
+                 score: float = 1.0, override: bool = False) -> None:
         self.role = role
         self.name = name
         # Normalise all values at load time so comparisons are cheap.
@@ -105,12 +107,17 @@ class MappingEntry:
             k: _norm(v) for k, v in identifiers.items()
         }
         self.score = max(0.0, min(score, 1.0))
+        # the keys whose value wins over a live one
+        self.overrides = set(self.identifiers) if override else set()
 
-    def to_external_ids(self) -> ExternalIds:
-        """Convert this entry's identifiers into an :class:`ExternalIds`."""
+    def to_external_ids(self, keys: Optional[Set[str]] = None) -> ExternalIds:
+        """Convert this entry's identifiers, or those in *keys*, into an
+        :class:`ExternalIds`."""
         first_class: dict = {}
         extra: dict = {}
         for k, v in self.identifiers.items():
+            if keys is not None and k not in keys:
+                continue
             if k in _FIRST_CLASS:
                 field = ExternalIds.model_fields[k]
                 annotation = field.annotation
@@ -148,13 +155,29 @@ def _probe(external_ids: ExternalIds) -> Dict[str, str]:
     return probe
 
 
+def _fill(external_ids: ExternalIds, live: Dict[str, str],
+          entry: MappingEntry) -> ExternalIds:
+    """``external_ids`` with the identifiers of *entry* that it lacks. A live
+    identifier wins unless the mapping overrides it, and a difference is
+    logged."""
+    for key, value in entry.identifiers.items():
+        if key in live and _norm(live[key]) != value:
+            LOG.warning("mapping %r has %s=%r, the source has %r: the %s is used",
+                        entry.name, key, value, live[key],
+                        "mapping" if key in entry.overrides else "source")
+    merged = external_ids.merge(entry.to_external_ids())
+    if entry.overrides:
+        merged = entry.to_external_ids(entry.overrides).merge(merged)
+    return merged
+
+
 class MappingStore:
     """In-memory index of mapping entries."""
 
     def __init__(self) -> None:
         self._entries: List[MappingEntry] = []
-        # (key, normalised_value) -> entry
-        self._index: Dict[Tuple[str, str], MappingEntry] = {}
+        # (role, key, normalised_value) -> entry
+        self._index: Dict[Tuple[EntityRole, str, str], MappingEntry] = {}
 
     def add(self, entry: MappingEntry) -> None:
         """Add an entry and index all its identifiers."""
@@ -162,21 +185,22 @@ class MappingStore:
         # points to an entry of the same role, merge rather than duplicate.
         existing: Optional[MappingEntry] = None
         for k, v in entry.index_pairs():
-            existing = self._index.get((k, v))
-            if existing and existing.role == entry.role:
+            existing = self._index.get((entry.role, k, v))
+            if existing:
                 break
-        if existing and existing.role == entry.role:
+        if existing:
             # Merge new identifiers into the existing entry.
             existing.identifiers.update(entry.identifiers)
+            existing.overrides |= entry.overrides
             if entry.name and not existing.name:
                 existing.name = entry.name
             # Re-index new keys — overwrite so merged entry wins for all keys.
             for k, v in entry.index_pairs():
-                self._index[(k, v)] = existing
+                self._index[(entry.role, k, v)] = existing
         else:
             self._entries.append(entry)
             for k, v in entry.index_pairs():
-                self._index[(k, v)] = entry
+                self._index[(entry.role, k, v)] = entry
 
     def lookup(self, role: EntityRole,
                ids: Dict[str, str]) -> Optional[MappingEntry]:
@@ -184,8 +208,8 @@ class MappingStore:
         ``ids`` and has the right ``role``.  ``ids`` values are raw strings
         (not yet normalised)."""
         for k, v in ids.items():
-            entry = self._index.get((k, _norm(v)))
-            if entry and entry.role == role:
+            entry = self._index.get((role, k, _norm(v)))
+            if entry:
                 return entry
         return None
 
@@ -199,11 +223,11 @@ class MappingStore:
         callers ingest a mix of hand-curated (``score=1.0``) and
         auto-generated (probabilistic) entries.
         """
-        entry = self.lookup(role, _probe(external_ids))
+        live = _probe(external_ids)
+        entry = self.lookup(role, live)
         if entry is None or entry.score < min_score:
             return external_ids
-        # Merge: mapping provides the base, actual result takes precedence.
-        return entry.to_external_ids().merge(external_ids)
+        return _fill(external_ids, live, entry)
 
     def apply_all(self, external_ids: ExternalIds) -> ExternalIds:
         """Enrich ``external_ids`` for every role, in :class:`EntityRole` order.
@@ -217,7 +241,7 @@ class MappingStore:
         for role in EntityRole:
             entry = self.lookup(role, probe)
             if entry is not None:
-                external_ids = entry.to_external_ids().merge(external_ids)
+                external_ids = _fill(external_ids, probe, entry)
                 probe = _probe(external_ids)
         return external_ids
 
@@ -241,10 +265,14 @@ def _parse_toml(data: dict) -> List[MappingEntry]:
             if not isinstance(raw, dict):
                 continue
             name = raw.get("name")
-            ids = {k: str(v) for k, v in raw.items() if k not in _SKIP_KEYS and v}
+            # only a boolean is the flag: any other value is an identifier
+            override = raw.get("override")
+            flag = isinstance(override, bool)
+            ids = {k: str(v) for k, v in raw.items()
+                   if k not in _SKIP_KEYS and v and not (flag and k == "override")}
             if ids:
-                entries.append(MappingEntry(role=role, name=name,
-                                            identifiers=ids))
+                entries.append(MappingEntry(role=role, name=name, identifiers=ids,
+                                            override=override is True))
     return entries
 
 
@@ -350,12 +378,14 @@ def apply_all_mappings(external_ids: ExternalIds) -> ExternalIds:
 
 def add_mapping(role: EntityRole, identifiers: Dict[str, str],
                 name: Optional[str] = None,
-                score: float = 1.0) -> MappingEntry:
+                score: float = 1.0,
+                override: bool = False) -> MappingEntry:
     """Register a cross-platform identity assertion at runtime.
 
     ``identifiers`` is a ``{key: value}`` dict using the same key names as
     :class:`~mediavocab.models.ExternalIds` fields or any
-    ``extra.*`` key a provider emits::
+    ``extra.*`` key a provider emits. With ``override=True`` these values win
+    over the live ones::
 
         add_mapping(
             EntityRole.ARTIST,
@@ -371,6 +401,6 @@ def add_mapping(role: EntityRole, identifiers: Dict[str, str],
     :func:`reload` to discard runtime additions and revert to file state.
     """
     entry = MappingEntry(role=role, name=name, identifiers=identifiers,
-                         score=score)
+                         score=score, override=override)
     get_store().add(entry)
     return entry

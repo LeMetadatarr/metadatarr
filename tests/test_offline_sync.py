@@ -217,7 +217,7 @@ def test_the_data_disk_is_checked_when_it_is_not_the_cache_disk(tmp_path, monkey
 
     def usage(path):
         seen.append(Path(path))
-        return Usage(10**12, 0, 10**12 if "cache" in str(path) else 1)
+        return Usage(10**12, 0, 10**12 if str(tmp_path / "cache") in str(path) else 1)
 
     monkeypatch.setattr(sync.shutil, "disk_usage", usage)
     with pytest.raises(sync.InsufficientSpace) as e:
