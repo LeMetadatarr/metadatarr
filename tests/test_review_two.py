@@ -31,6 +31,13 @@ def test_a_double_episode_keeps_both_numbers_on_a_second_run(tmp_path, monkeypat
         assert path.name == renamed and path.exists()
 
 
+@pytest.mark.parametrize("name", ["Dark 01x02-E03.mkv", "Dark 01x02E04.mkv"])
+def test_a_double_episode_name_of_the_pattern_is_read_as_an_episode(tmp_path, name):
+    file = library.LocalMediaFile(path=tmp_path / name, kind="video")
+    signals = library.extract_signals(file, probe=False)
+    assert (signals.title, signals.season, signals.medium) == ("Dark", 1, MediaType.EPISODIC_SERIES)
+
+
 def test_write_tags_writes_the_id3_frames_of_a_wav(tmp_path, monkeypatch):
     ids = {"isrc": "GBAAA9900001", "musicbrainz_recording": "abc-123"}
     resolve_to(monkeypatch, SimpleNamespace(model_dump=lambda: dict(ids)),

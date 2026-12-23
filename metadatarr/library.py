@@ -515,6 +515,11 @@ def extract_signals(file: LocalMediaFile, *, probe: bool = True) -> Signals:
             signals = _guessit_video_signals(file.path)
             if signals is None:
                 signals = _parse_video_filename(stem)
+            cross = _CROSS_DOUBLE_RE.search(stem)
+            if cross:  # guessit: a film, or the first number only
+                signals = signals.model_copy(update={
+                    "title": _clean_title(stem[:cross.start()]) or signals.title,
+                    "season": int(cross[1]), "episode": None, "medium": MediaType.EPISODIC_SERIES})
             if _DATED_NAME_RE.search(stem):  # guessit: a film, when it has a year too
                 signals = signals.model_copy(update={"medium": MediaType.EPISODIC_SERIES})
         return _apply_ffprobe_overrides(signals, file.path) if probe else signals
