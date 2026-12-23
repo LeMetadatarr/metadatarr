@@ -184,7 +184,7 @@ def _resolve_fragment(templates, request, *, title, artist, year, medium,
     errors = []
     matches = run_candidates(signals, sink=errors)
     result = consolidate(matches, signals)
-    result.provider_errors = list(errors)
+    result.provider_errors.extend(errors)
 
     return templates.TemplateResponse(
         request,

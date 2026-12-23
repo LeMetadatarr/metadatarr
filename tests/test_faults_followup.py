@@ -58,7 +58,7 @@ def test_an_exception_class_outside_ascii_does_not_break_the_answer(monkeypatch,
         def lookup(self, signals):
             raise type(name, (RuntimeError,), {})("down")
 
-    assert header(monkeypatch, Raising("a")) == f"a:lookup:{encoded}"
+    assert header(monkeypatch, Raising(f"raises_{len(name)}")) == f"raises_{len(name)}:lookup:{encoded}"
 
 
 def test_a_long_list_is_cut_and_counted(monkeypatch):
