@@ -733,6 +733,7 @@ def _write_music_tags(path: Path, *, fields: Dict[str, str],
         except ID3NoHeaderError:
             audio = _mutagen.File(path, easy=True)  # type: ignore[union-attr]
             audio.add_tags()
+            audio.save()  # EasyID3 reads the tag from the file
             audio = EasyID3(path)
         if backup_tags:
             _backup_tags_sidecar(path, dict(audio))

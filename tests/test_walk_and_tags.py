@@ -75,3 +75,12 @@ def test_undo_leaves_a_backup_that_stands_at_the_old_name(tmp_path, monkeypatch)
     assert (tmp_path / "01 song.mp3.origtags.json").read_text() == "of the user"
     assert (tmp_path / "Art - Song.mp3.origtags.json").exists()
     assert any("origtags.json is occupied" in line for line in result.details)
+
+
+def test_write_tags_tags_an_mp3_that_has_no_id3_tag(tmp_path):
+    from mutagen.easyid3 import EasyID3
+
+    path = _mp3(tmp_path / "a.mp3")
+    library._write_music_tags(path, fields={"artist": "Art"}, isrc=None, mb_recording_id=None,
+                              backup_tags=False)
+    assert EasyID3(path)["artist"] == ["Art"]
