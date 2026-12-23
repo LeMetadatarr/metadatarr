@@ -52,8 +52,7 @@ raises `ValueError`.
 
 ## Cut and `VariantKind`
 
-The resolver provider `dvdcompare` reads `version`. The first word of this table
-that the text holds sets the variant.
+The resolver provider `dvdcompare` reads `version` and looks for these words.
 
 | `version` holds | `VariantKind` |
 |---|---|
@@ -62,8 +61,8 @@ that the text holds sets the variant.
 | `extended` | `EXTENDED` |
 | `remaster` | `REMASTERED` |
 
-A film with a theatrical and a director's cut thus gets `DIRECTORS`. With no
-match, the variant stays unset.
+A cut wins over `remaster`. The variant stays unset when the text names more
+than one cut, holds `multiple`, or holds no word of the table.
 
 ---
 [← Prev](bluray-com.md) · [Home](../index.md) · [Next →](discogs.md)
