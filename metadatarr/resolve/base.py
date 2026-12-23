@@ -534,7 +534,8 @@ def _run_pool(providers: List["MetadataProvider"],
               *,
               deadline: Optional[float] = DEFAULT_FANOUT_DEADLINE,
               sink: Optional[List[ProviderError]] = None,
-              stage: str = "lookup") -> list:
+              stage: str = "lookup",
+              enough=None) -> list:
     """Bounded ThreadPoolExecutor wrapper with a wall-clock *deadline*.
 
     Behaves like ``pool.map`` when *deadline* is ``None`` (waits for every
@@ -544,12 +545,16 @@ def _run_pool(providers: List["MetadataProvider"],
     ``"TimeoutError"``) appended so it surfaces in ``ResolveResult.provider_errors``
     instead of the caller hanging indefinitely.
 
+    *enough* takes the results that are in. When it is true and only
+    :attr:`MetadataProvider.weak_evidence` providers are still running, they
+    are not waited for and not listed in *sink*; a queued one is cancelled.
+
     The underlying threads for timed-out providers are not force-killed
     (Python threads can't be); the pool is shut down without waiting for them
     so this call returns promptly, at the cost of leaking those threads until
     their blocking call eventually returns or the process exits.
     """
-    from concurrent.futures import ThreadPoolExecutor, wait
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
     if not providers:
         return []
@@ -565,11 +570,22 @@ def _run_pool(providers: List["MetadataProvider"],
     limits = {fut: min((t for t in (deadline, p.timeout) if t is not None), default=None)
               for fut, p in futures.items()}
     try:
-        done = set()
-        # Shortest limit first: all providers run at once, from `start`.
-        for fut in sorted(futures, key=lambda f: (limits[f] is None, limits[f] or 0)):
-            left = None if limits[fut] is None else max(0, start + limits[fut] - time.monotonic())
-            done |= wait([fut], timeout=left).done
+        def settled() -> bool:
+            return enough is not None and enough(
+                [f.result() for f in futures if f in done and not f.exception()])
+
+        done, pending, skipped = set(), set(futures), set()
+        while pending:  # all providers run at once, from `start`
+            if all(futures[f].weak_evidence for f in pending) and settled():
+                skipped = pending  # a timeout that already happened stays listed
+                break
+            ends = [start + limits[f] for f in pending if limits[f] is not None]
+            left = max(0, min(ends) - time.monotonic()) if ends else None
+            finished = wait(pending, timeout=left, return_when=FIRST_COMPLETED).done
+            done |= finished
+            now = time.monotonic()
+            pending = {f for f in pending - finished
+                       if limits[f] is None or now < start + limits[f]}
         # Iterate in *provider input order*, not `done`'s set-iteration
         # order — `wait()` returns unordered sets, and consolidate()/
         # candidates() do a stable sort on confidence, so equal-confidence
@@ -592,6 +608,9 @@ def _run_pool(providers: List["MetadataProvider"],
                             error_type=exc.__class__.__name__,
                             message=str(exc)[:500],
                         ))
+            elif fut in skipped:
+                LOG.info("provider %s not waited for: a catalogue answer is accepted",
+                         provider.name)
             else:
                 LOG.warning("provider %s exceeded %ss fan-out deadline during %s",
                             provider.name, limits[fut], stage)
@@ -609,6 +628,7 @@ def _run_pool(providers: List["MetadataProvider"],
 def candidates(signals: Signals, *, max_workers: int = 8,
                sink: Optional[List[ProviderError]] = None,
                deadline: Optional[float] = DEFAULT_FANOUT_DEADLINE,
+               skip_weak: bool = False,
                ) -> List[ProviderMatch]:
     """Fan out to every active provider, return the ranked candidate union.
 
@@ -616,6 +636,9 @@ def candidates(signals: Signals, *, max_workers: int = 8,
     you want to see every provider's vote individually — a disambiguation UI,
     a "did you mean…" list, or your own custom merge policy. Use
     :func:`resolve` instead when you just want the single merged record.
+
+    With ``skip_weak=True`` a weak provider is not waited for when a catalogue
+    match is accepted, as in :func:`resolve`.
 
     Same fan-out plumbing as :func:`resolve` (concurrent, cached, filtered
     by each provider's routing axes via :meth:`MetadataProvider.matches`) but emits the raw candidate list instead of
@@ -632,12 +655,18 @@ def candidates(signals: Signals, *, max_workers: int = 8,
     """
     from metadatarr.offline import layer
 
+    def accepted(batches) -> bool:
+        found = [m for batch in batches for m in batch
+                 if not (m.provider in _REGISTRY and _REGISTRY[m.provider].weak_evidence)]
+        return bool(consolidate(found, signals).accepted)
+
     providers = _routed(active_providers(medium=signals.medium), signals)
     matches: List[ProviderMatch] = []
     for batch in _run_pool(providers,
                            lambda p: _gather_candidates(p, signals, sink),
                            max_workers,
-                           deadline=deadline, sink=sink, stage="candidates"):
+                           deadline=deadline, sink=sink, stage="candidates",
+                           **({"enough": accepted} if skip_weak else {})):
         matches.extend(batch)
     with trap("ledata", "offline", sink):
         matches.extend(layer.extra_candidates(signals))
@@ -805,6 +834,10 @@ def resolve(signals: Signals, *, max_workers: int = 8,
     the collected :class:`ProviderEntity` records are stored in
     ``result.variants``.
 
+    When a catalogue match is accepted, a
+    :attr:`MetadataProvider.weak_evidence` provider that has not answered is not
+    waited for: its matches are not in the result anyway.
+
     Returns a :class:`ResolveResult` regardless of how many providers matched.
 
     This is the **headline entry point**: it gives you one merged answer. When
@@ -814,8 +847,9 @@ def resolve(signals: Signals, *, max_workers: int = 8,
     sink: List[ProviderError] = []
     result = consolidate(
         candidates(signals, max_workers=max_workers, sink=sink,
-                   deadline=deadline), signals)
-    result.provider_errors = sink
+                   deadline=deadline, skip_weak=True), signals)
+    # a copy: a provider that was not waited for can still report to the sink
+    result.provider_errors = list(sink)
     if signals.include_variants:
         add_variants(result, signals, max_workers=max_workers, deadline=deadline)
     return result

@@ -126,7 +126,7 @@ def test_a_stalled_youtube_is_dropped_after_its_own_timeout(monkeypatch):
 
     assert elapsed < 5
     assert result.signals.title == "Casablanca"
-    assert [e.provider for e in result.provider_errors] == ["youtube"]
+    assert result.provider_errors == []  # the catalogue answered: no wait
 
 
 @pytest.mark.parametrize("title, medium", [
