@@ -38,8 +38,8 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
 import threading
+import tomllib
 from importlib import resources
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -49,20 +49,6 @@ from metadatarr.resolve.entities import EntityRole
 from mediavocab.models import ExternalIds
 
 LOG = logging.getLogger("metadatarr.resolve.mappings")
-
-# ---------------------------------------------------------------------------
-# TOML loading — stdlib tomllib (3.11+) or tomli shim
-# ---------------------------------------------------------------------------
-
-try:
-    if sys.version_info >= (3, 11):
-        import tomllib
-    else:
-        import tomli as tomllib  # type: ignore[no-redef]
-    _TOML_AVAILABLE = True
-except ImportError:
-    _TOML_AVAILABLE = False
-
 
 # ---------------------------------------------------------------------------
 # URL normalisation — strip scheme/trailing-slash noise for comparison
@@ -263,7 +249,7 @@ def _parse_toml(data: dict) -> List[MappingEntry]:
 
 
 def _load_file(path: Path) -> List[MappingEntry]:
-    if not _TOML_AVAILABLE or not path.exists():
+    if not path.exists():
         return []
     try:
         with open(path, "rb") as fh:
