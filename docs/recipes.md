@@ -110,7 +110,7 @@ def merged_search(query: str):
 
 ## Async wrapper
 
-metadatarr is sync. Wrap with `asyncio.to_thread` (Python 3.9+) when you need
+metadatarr is sync. Wrap with `asyncio.to_thread` when you need
 to fan out:
 
 ```python
