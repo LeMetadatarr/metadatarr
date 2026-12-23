@@ -41,11 +41,13 @@ It takes the first method that applies.
 
 1. **An id in the name**, such as `Inception (2010) {tmdb-27205}.mkv`. The name
    of a parent folder counts too, and so do the container tags of a video. The
-   command takes the id as correct and asks for the related ids.
+   id in the file name wins over the id of a folder. The command takes the id as
+   correct and asks for the related ids.
 2. **A YouTube id in the name**, such as `[dQw4w9WgXcQ]`. The command keeps the
    id and asks `youtube.com` for the title. A name of 11 characters without
    brackets is searched as a title first, and is a YouTube id when that search
-   matches nothing. A plain word, such as `Ratatouille`, is never an id.
+   matches nothing. A word, such as `Ratatouille` or `Terminator2`, is never an
+   id. Write a real id of this form in brackets.
 3. **Title search.** It reads title and year from the name (with `guessit`), from
    music tags (with `mutagen`), and from video tags (with `ffprobe`, if it is
    installed). Then it asks the resolver. If a video gets no match, it tries
@@ -55,8 +57,7 @@ It takes the first method that applies.
 
 A file is *matched* when one of these methods gives an id, or when Shazam knows
 the track. A file with no match gets a `.nfo` file from its name, with the note
-`filename-only`. An unmatched file whose name is one word of 11 letters gets no
-`.nfo` file.
+`filename-only`.
 
 `--min-confidence` rejects a title-search match below the value. Embedded ids,
 YouTube ids and audio identification have no score.
@@ -93,9 +94,11 @@ metadatarr tag-library --path /media/Movies --rename --rename-folder
 ```
 
 `--rename-folder` also puts the file in a `Title (Year)` folder. A file that
-already stands in that folder stays there.
+already stands in that folder stays there. The folder counts in any case, with
+or without the `{tmdb-...}` tag of the film.
 `--rename-pattern` takes your own name with the fields `{title}`, `{year}`,
-`{id}`, `{artist}`, `{season}` and `{episode}`.
+`{id}`, `{artist}`, `{season}` and `{episode}`. A field without a value stays
+empty, and the command warns about it.
 
 ```python
 from mediavocab import Signals
@@ -115,7 +118,10 @@ Show (2019) - S01E02.mkv
 ```
 
 The default name of an episode ends with `- SxxEyy`. A double episode ends with
-`- S01E01-E02`, and a daily episode ends with its date. Without
+`- S01E01-E02`, and a daily episode ends with its date. A date counts only when
+it has one reading: a year of four digits first, or last with one of the other
+numbers above 12 or both equal. A season of 1900 or more counts only when the
+name marks it, as in `S2005E01`. Without
 `--rename-pattern`, an episode whose name gives no season and episode number and
 no date is not renamed. The command reports it as `skipped-no-number`.
 
@@ -129,7 +135,9 @@ with the new name is there. Subtitles and images do not move.
 The command records each move in `.metadatarr-rename-journal.jsonl` in the
 library folder. `--rename-journal` sets another file.
 `--undo-rename` reverses every move in the journal, those of earlier runs
-included. A move that it cannot reverse stays in the journal.
+included. A move that it cannot reverse stays in the journal. When a `.nfo`
+file stands at the old name, it stays, and the moved `.nfo` file stays where it
+is.
 
 ```bash
 metadatarr tag-library --path /media/Movies --undo-rename --dry-run
@@ -140,7 +148,8 @@ metadatarr tag-library --path /media/Movies --undo-rename
 
 `--write-tags` writes the title, artist, date, genre, album, ISRC and MusicBrainz
 id that it knows into the tags of a matched music file. This changes the file and
-replaces the old values of these tags.
+replaces the old values of these tags. It works for `.mp3`, `.flac`, `.m4a`,
+`.ogg` and `.opus` files. An `.aac` file reports an error.
 `--backup-tags` saves the old tags to `<file>.origtags.json` before the first
 change. With `--rename`, that file moves with the media file, and
 `--undo-rename` moves it back. The tags stay as written.
