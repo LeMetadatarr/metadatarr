@@ -495,6 +495,9 @@ _YT_ID_BARE_RE = re.compile(r"^(" + _YT_ID_TOKEN + r")$")
 # 11-char run inside an ordinary title.
 _YT_ID_UNDERSCORE_RE = re.compile(r"(?<=_)(" + _YT_ID_TOKEN + r")(?=_)")
 
+# An 11-letter word (``Oppenheimer``, ``RATATOUILLE``) is a title, not an id.
+_PLAIN_WORD_RE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+")
+
 
 def extract_youtube_id(name: str) -> Optional[str]:
     """Extract a yt-dlp/TubeArchivist/tubesync ``[VIDEOID]``-style YouTube id.
@@ -503,7 +506,7 @@ def extract_youtube_id(name: str) -> Optional[str]:
     stripped). Recognizes, most-specific first:
 
     - ``Title [VIDEOID].ext`` (yt-dlp's default ``%(id)s`` output template)
-    - bare ``VIDEOID.ext`` (TubeArchivist)
+    - bare ``VIDEOID.ext`` (TubeArchivist), unless it is a plain word
     - ``..._VIDEOID_...`` underscore-delimited (tubesync)
 
     Deliberately conservative: a YouTube video id is *always* exactly 11
@@ -519,7 +522,7 @@ def extract_youtube_id(name: str) -> Optional[str]:
         return m.group(1)
 
     m = _YT_ID_BARE_RE.match(stem)
-    if m:
+    if m and not _PLAIN_WORD_RE.fullmatch(stem):
         return m.group(1)
 
     m = _YT_ID_UNDERSCORE_RE.search(stem)
@@ -1227,7 +1230,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
         # identified from the audio itself via Shazam (metadatarr.identify).
         # Optional — only runs when the ``[identify]`` extra (xazam) is
         # installed; any failure degrades silently to a filename-only nfo.
-        if not matched and file.kind == "music":
+        if not matched and file.kind == "music" and youtube_id is None:
             try:
                 from metadatarr.identify import identify_audio
             except ImportError:
@@ -1310,12 +1313,17 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
             dry_run=dry_run, backup_tags=backup_tags,
         )
 
-    if not write_nfo:
+    # no .nfo for an unmatched plain word of the length of a YouTube id: an
+    # incremental run would not search its title again
+    id_like_word = (not matched and len(file.path.stem) == 11
+                    and _PLAIN_WORD_RE.fullmatch(file.path.stem) is not None)
+    if not write_nfo or id_like_word:
         rename_action, renamed_to = _do_rename(None)
         tags_written, tags_note = _do_write_tags()
         return TagResult(path=file.path, matched=matched,
                          external_ids=external_ids, nfo_path=None,
-                         action="skipped", note=note or "--no-nfo",
+                         action="skipped",
+                         note=note or ("no match" if id_like_word else "--no-nfo"),
                          rename_action=rename_action, renamed_to=renamed_to,
                          tags_written=tags_written, tags_note=tags_note)
 
