@@ -46,7 +46,7 @@ import shutil
 import subprocess
 import threading
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Literal, Optional
 
@@ -222,7 +222,7 @@ def _guessit_video_signals(path: Path) -> Optional[Signals]:
     if gtype == "episode":
         season = guess.get("season")
         episode = guess.get("episode")
-        if isinstance(season, int) and season >= 1900:
+        if _is_year_not_season(season, path.stem):
             season = episode = None
         return Signals(
             title=str(title),
@@ -405,10 +405,41 @@ _OWN_NAME_RE = re.compile(
     r"|\d{4}-\d\d-\d\d))?$")
 _DATED_NAME_RE = re.compile(r" - (?:19|20)\d\d-\d\d-\d\d$")
 # For the number of an episode when guessit does not give one.
-_EPISODES_RE = re.compile(r"[Ss](\d{1,2})((?:[ ._-]?[EeXx]\d{1,3}|-\d{1,3}(?![0-9A-Za-z]))+)")
-_ENDS_IN_DATE_RE = re.compile(
-    r"(?<!\d)(?:(?:19|20)\d\d([ ._-]?)\d\d\1\d\d|\d\d[ ._-]\d\d[ ._-](?:19|20)\d\d)$")
-_DATE_RE = re.compile(r"(?<!\d)((?:19|20)\d\d)[ ._-](\d\d)[ ._-](\d\d)(?!\d)")
+_EPISODES_RE = re.compile(r"[Ss](\d{4}|\d{1,2})((?:[ ._-]?[EeXx]\d{1,3}|-\d{1,3}(?![0-9A-Za-z]))+)")
+_YEAR_FIRST_RE = re.compile(r"(?<!\d)((?:19|20)\d\d)([ ._-]?)(\d\d)\2(\d\d)(?!\d)")
+_YEAR_LAST_RE = re.compile(r"(?<!\d)(\d\d)([ ._-])(\d\d)\2((?:19|20)\d\d)(?!\d)")
+# The name says itself that a number of four digits is a season.
+_SEASON_MARKER_RE = re.compile(r"(?i)s\d{4}[ ._-]?e\d|\d{4}x\d{1,3}(?!\d)")
+
+
+def _sure_date(stem: str) -> Optional[str]:
+    """The date in *stem* as ``YYYY-MM-DD``, only when it has one reading: a
+    year of four digits first, or last with one of the other numbers above 12,
+    or both equal."""
+    found = _YEAR_FIRST_RE.search(stem)
+    if found:
+        year, month, day = found[1], int(found[3]), int(found[4])
+    else:
+        found = _YEAR_LAST_RE.search(stem)
+        if not found:
+            return None
+        first, second, year = int(found[1]), int(found[3]), found[4]
+        if first > 12:
+            day, month = first, second
+        elif second > 12 or first == second:
+            month, day = first, second
+        else:
+            return None
+    try:
+        return date(int(year), month, day).isoformat()
+    except ValueError:
+        return None
+
+
+def _is_year_not_season(season: Any, name: str) -> bool:
+    """True if *season* is a year that the name does not mark as a season, as
+    in ``Blade Runner 2049 (2017)``."""
+    return isinstance(season, int) and season >= 1900 and not _SEASON_MARKER_RE.search(name)
 
 
 def _episode_number(path: Path, signals: Signals) -> Optional[str]:
@@ -425,7 +456,7 @@ def _episode_number(path: Path, signals: Signals) -> Optional[str]:
         except Exception:
             LOG.exception("guessit failed on %s", path)
     season, episode = guess.get("season"), guess.get("episode")
-    if isinstance(season, int) and season >= 1900:  # a year, as in "Blade Runner 2049 (2017)"
+    if _is_year_not_season(season, path.stem):
         season = episode = None
     if not (isinstance(season, int) and episode is not None):
         m = _EPISODES_RE.search(path.stem)
@@ -434,11 +465,11 @@ def _episode_number(path: Path, signals: Signals) -> Optional[str]:
             if "-" in m[2]:
                 episode = list(range(min(episode), max(episode) + 1))
     if not (isinstance(season, int) and episode is not None):
-        if guess.get("date"):
-            return str(guess["date"])
-        date = _DATE_RE.search(path.stem)
-        if date:
-            return "-".join(date.groups())
+        dated = _sure_date(path.stem)
+        if dated:
+            return dated
+        if guess.get("date"):  # a date with two readings
+            return None
         season, episode = signals.season, signals.episode
     if season is None or episode is None:
         return None
@@ -562,8 +593,9 @@ _YT_ID_BARE_RE = re.compile(r"^(" + _YT_ID_TOKEN + r")$")
 # 11-char run inside an ordinary title.
 _YT_ID_UNDERSCORE_RE = re.compile(r"(?<=_)(" + _YT_ID_TOKEN + r")(?=_)")
 
-# An 11-letter word (``Oppenheimer``, ``RATATOUILLE``) is a title, not an id.
-_PLAIN_WORD_RE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+")
+# A word, with or without digits after it (``Oppenheimer``, ``Terminator2``),
+# is a title, not an id. A real id of this form is read in brackets.
+_PLAIN_WORD_RE = re.compile(r"[A-Z]?[a-z]+\d*|[A-Z]+\d*")
 
 
 def extract_youtube_id(name: str) -> Optional[str]:
@@ -573,7 +605,7 @@ def extract_youtube_id(name: str) -> Optional[str]:
     stripped). Recognizes, most-specific first:
 
     - ``Title [VIDEOID].ext`` (yt-dlp's default ``%(id)s`` output template)
-    - bare ``VIDEOID.ext`` (TubeArchivist), unless it is a plain word
+    - bare ``VIDEOID.ext`` (TubeArchivist), unless it is a word, with or without digits after it
     - ``..._VIDEOID_...`` underscore-delimited (tubesync)
 
     Deliberately conservative: a YouTube video id is *always* exactly 11
@@ -1226,7 +1258,8 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
     # tmdb_tv instead of the Radarr-convention default tmdb_movie.
     # a dated name that this module wrote is an episode too
     is_true_episodic = bool(_SXXEXX_RE.search(file.path.stem)
-                            or _DATED_NAME_RE.search(file.path.stem))
+                            or _DATED_NAME_RE.search(file.path.stem)
+                            or _SEASON_MARKER_RE.search(file.path.stem))
     seed_ids = extract_embedded_ids(str(file.path), is_true_episodic=is_true_episodic)
     if seed_ids is None and file.kind == "video":
         # No id in the filename — Radarr/Jellyfin sometimes stamp one into
@@ -1242,7 +1275,6 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
     # so the YouTube video id is only used as a last resort before the
     # generic title/year resolver.
     youtube_id = extract_youtube_id(file.path.name) if seed_ids is None else None
-    search_failed = False
 
     if seed_ids is not None:
         # Authoritative: an id embedded by Radarr/Sonarr/Jellyfin beats a
@@ -1272,8 +1304,6 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
         original_title = signals.title
         try:
             result = resolve(signals)
-            if youtube_id is not None:  # a bare name: was the question answered?
-                search_failed = bool(result.provider_errors)
             if result.signals is not None and result.external_ids is not None:
                 ids_dict = {
                     k: v for k, v in result.external_ids.model_dump().items()
@@ -1289,7 +1319,6 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
             # nfo.
             LOG.warning("metadatarr resolve failed for %s: %s", file.path, exc)
             note = f"resolve failed: {exc}"
-            search_failed = True
 
         # Subtitle-truncation fallback (bounded to one extra resolve() call):
         # guessit can drop a " - Subtitle" tail from the title (e.g. "The
@@ -1318,30 +1347,6 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                     LOG.warning(
                         "metadatarr resolve (full-title retry) failed for %s: %s",
                         file.path, exc)
-
-        # A dated name with no such episode can be a film (``Inception -
-        # 2010-07-16``).
-        if (not matched and file.kind == "video" and signals.season is None
-                and signals.episode is None and _ENDS_IN_DATE_RE.search(file.path.stem)):
-            date = _episode_number(file.path, signals)
-            if date is not None:
-                film = signals.model_copy(update={
-                    "medium": MediaType.MOVIE, "year": int(date[:4])})
-                try:
-                    result = resolve(film)
-                    if result.signals is not None and result.external_ids is not None:
-                        ids_dict = {
-                            k: v for k, v in result.external_ids.model_dump().items()
-                            if v and k != "extra"
-                        }
-                        if ids_dict and _confident(result, min_confidence):
-                            external_ids = ids_dict
-                            matched = True
-                            signals = result.signals
-                            note = "matched (as a film)"
-                except Exception as exc:
-                    LOG.warning("metadatarr resolve (as a film) failed for %s: %s",
-                                file.path, exc)
 
         # Music fingerprint fallback: a music file that couldn't be matched by
         # embedded tags / filename (obscure or mistagged) can often still be
@@ -1373,10 +1378,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                     LOG.info("audio fingerprint identify failed for %s: %s",
                              file.path, exc)
 
-    unanswered = youtube_id is not None and search_failed and not matched
-    if unanswered:
-        note = "title search failed; no YouTube id taken and no .nfo written"
-    elif youtube_id is not None and not matched:
+    if youtube_id is not None and not matched:
         # The YouTube video id IS the canonical id for YouTube-sourced
         # content — it's never in tmdb/imdb/tvdb. mediavocab's ExternalIds
         # model has no dedicated video-id field yet (only
@@ -1439,8 +1441,7 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
             dry_run=dry_run, backup_tags=backup_tags,
         )
 
-    # no .nfo after a failed search of an id-like name: the next run asks again
-    if not write_nfo or unanswered:
+    if not write_nfo:
         rename_action, renamed_to = _do_rename(None)
         tags_written, tags_note = _do_write_tags()
         return TagResult(path=file.path, matched=matched,
