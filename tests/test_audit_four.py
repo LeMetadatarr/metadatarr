@@ -90,3 +90,11 @@ def test_a_pattern_field_without_a_value_is_named(tmp_path, monkeypatch, caplog,
     caplog.set_level(logging.WARNING, logger="metadatarr.library")
     _rename(tmp_path, monkeypatch, "Dark.S01S02.mkv", pattern)
     assert any("rename pattern" in m and word in m for m in caplog.messages)
+
+
+@pytest.mark.parametrize("path, expected", [
+    ("Inception (2010) [tmdbid-99]/Inception (2010) {tmdb-27205}.mkv", 27205),
+    ("Inception (2010) {tmdb-27205}/Inception.2010.mkv", 27205),
+])
+def test_the_id_of_the_file_name_wins_over_that_of_the_folder(path, expected):
+    assert library.extract_embedded_ids(path).tmdb_movie == expected
