@@ -124,6 +124,8 @@ with the new name is there. Subtitles and images do not move.
 
 The command records each move in `.metadatarr-rename-journal.jsonl` in the
 library folder. `--rename-journal` sets another file.
+`--undo-rename` reverses every move in the journal, those of earlier runs
+included. A move that it cannot reverse stays in the journal.
 
 ```bash
 metadatarr tag-library --path /media/Movies --undo-rename --dry-run

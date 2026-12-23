@@ -73,7 +73,7 @@ if hits:
 ## Failures
 
 A network error or HTTP error status gives `[]` or `None`. See
-[a fallback chain](../recipes.md#provider-fallback-chain) to try both instances.
+[a fallback chain](../recipes.md#first-answer-from-more-than-one-source) to try both instances.
 
 The public instances give no guarantee of service. For serious use, run your own
 instance.

@@ -1257,7 +1257,9 @@ class DiscogsClient:
         # Discogs rate limits: 25 req/min unauthenticated, 60/min with token.
         # _min_interval is the floor sleep between consecutive requests.
         self._min_interval = 2.5 if not self._token else 1.0
-        self._session = make_session(rate_limits={"api.discogs.com": self._min_interval})
+        # a token has its own allowance; without one the shared limit is tightened
+        limit = {"api.discogs.com": self._min_interval}
+        self._session = make_session(**{"allowances" if self._token else "rate_limits": limit})
         self._session.headers.update({
             "User-Agent": f"{_USER_AGENT} (+https://github.com/LeMetadatarr/metadatarr)",
             "Accept": "application/json",

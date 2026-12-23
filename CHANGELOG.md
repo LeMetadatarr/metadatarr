@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.0.11a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.11a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.10a1...1.0.11a1)
+
+**Merged pull requests:**
+
+- fix: serve cached answers without a wait, keep shared rate limits and name unknown mapping sections [\#167](https://github.com/LeMetadatarr/metadatarr/pull/167) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [1.0.10a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.10a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.9a2...1.0.10a1)
+
+**Merged pull requests:**
+
+- fix: warn on bad offline settings, report provider failures of enrich and candidates and serve under a root path [\#168](https://github.com/LeMetadatarr/metadatarr/pull/168) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [1.0.9a2](https://github.com/LeMetadatarr/metadatarr/tree/1.0.9a2) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.9a1...1.0.9a2)
+
+**Merged pull requests:**
+
+- docs: operations pages, docs check in CI and install lines [\#165](https://github.com/LeMetadatarr/metadatarr/pull/165) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- docs: resolver, providers, models and add-provider pages [\#162](https://github.com/LeMetadatarr/metadatarr/pull/162) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- docs: client pages [\#160](https://github.com/LeMetadatarr/metadatarr/pull/160) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- docs: README, docs index, getting started and library tagging [\#156](https://github.com/LeMetadatarr/metadatarr/pull/156) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.9a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.9a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.7a1...1.0.9a1)
@@ -349,10 +376,6 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.19.0a2...0.19.1a1)
 
-**Merged pull requests:**
-
-- fix: servarr-proxy uses query year to disambiguate same-title results \(remakes vs originals\) [\#56](https://github.com/LeMetadatarr/metadatarr/pull/56) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.19.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.19.0a2) (2026-09-01)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.19.0a1...0.19.0a2)
@@ -417,65 +440,33 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.15.0a3...0.15.0a4)
 
-**Merged pull requests:**
-
-- feat: tag-library falls back to Shazam audio fingerprint for unmatched music [\#58](https://github.com/LeMetadatarr/metadatarr/pull/58) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.15.0a3](https://github.com/LeMetadatarr/metadatarr/tree/0.15.0a3) (2026-08-05)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.15.0a2...0.15.0a3)
-
-**Merged pull requests:**
-
-- feat: optional --rename for tag-library \(clean 'Title \(Year\) {tmdb-id}' naming, safety-first\) [\#57](https://github.com/LeMetadatarr/metadatarr/pull/57) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.15.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.15.0a2) (2026-08-05)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.15.0a1...0.15.0a2)
 
-**Merged pull requests:**
-
-- fix: servarr-proxy uses query year to disambiguate same-title results \(remakes vs originals\) [\#55](https://github.com/LeMetadatarr/metadatarr/pull/55) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.15.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.15.0a1) (2026-08-05)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.14.0a1...0.15.0a1)
-
-**Merged pull requests:**
-
-- feat: tagger reads embedded video metadata \(ffprobe\) + keeps subtitles so 'Title - Subtitle' resolves [\#54](https://github.com/LeMetadatarr/metadatarr/pull/54) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.14.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.14.0a1) (2026-08-05)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.13.0a1...0.14.0a1)
 
-**Merged pull requests:**
-
-- feat: audio identification endpoint \(Shazam via xazam\) -\> resolve/enrich to cross-catalog ids [\#53](https://github.com/LeMetadatarr/metadatarr/pull/53) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.13.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.13.0a1) (2026-08-04)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.12.1a1...0.13.0a1)
-
-**Merged pull requests:**
-
-- feat: tag existing media libraries \(scan -\> resolve -\> .nfo sidecars\) + NFO generation [\#52](https://github.com/LeMetadatarr/metadatarr/pull/52) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.12.1a1](https://github.com/LeMetadatarr/metadatarr/tree/0.12.1a1) (2026-08-04)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.12.0a2...0.12.1a1)
 
-**Merged pull requests:**
-
-- fix: bound provider fan-out with a deadline + honest healthz + generic 500s [\#51](https://github.com/LeMetadatarr/metadatarr/pull/51) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.12.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.12.0a2) (2026-08-04)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.12.0a1...0.12.0a2)
-
-**Merged pull requests:**
-
-- test: expand server/WebUI coverage + docs polish [\#50](https://github.com/LeMetadatarr/metadatarr/pull/50) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.12.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.12.0a1) (2026-08-04)
 

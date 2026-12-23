@@ -33,7 +33,9 @@ PyPI — the merge-to-`master` workflow does the release.
 ## Tests
 
 ```bash
-pip install .[test]
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow -e '.[test,server,tag]'
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q
 ```
 

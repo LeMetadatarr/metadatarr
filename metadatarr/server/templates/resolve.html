@@ -10,7 +10,7 @@
     result</strong> — conflicts, drops and provider errors included. This is
     cross-catalog disambiguation made visible.
   </p>
-  <form hx-post="ui/resolve" hx-target="#result" hx-swap="innerHTML" hx-indicator="#spinner">
+  <form hx-post="{{ root ~ '/ui/resolve' if root else 'ui/resolve' }}" hx-target="#result" hx-swap="innerHTML" hx-indicator="#spinner">
     <div class="form-grid">
       <div class="field">
         <label for="title">Title</label>
