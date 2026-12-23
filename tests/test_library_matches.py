@@ -162,3 +162,17 @@ def test_a_youtube_id_counts_beside_a_broken_provider(tmp_path, monkeypatch):
     monkeypatch.setattr(library, "resolve", _broken_provider)
     [result] = library.tag_library(str(tmp_path))
     assert result.external_ids == {"extra": {"youtube": "dQw4w9WgXcQ"}}
+
+
+@pytest.mark.parametrize("path", [
+    "Inception.2010.1280x720 {tmdb-27205}.mkv",
+    "Inception (2010) 1920x800 {tmdb-27205}.mp4",
+    "Inception.2010.1920x1080 {tmdb-27205}.mkv",
+    "Inception (2010) {tmdb-27205}/Inception.1024x576.mkv",
+])
+def test_a_resolution_does_not_make_the_id_one_of_a_show(tmp_path, monkeypatch, path):
+    _file(tmp_path / path)
+    monkeypatch.setattr(library, "enrich",
+                        lambda ids, **kw: _Ids({k: v for k, v in ids.model_dump().items() if v}))
+    [result] = library.tag_library(str(tmp_path))
+    assert result.external_ids == {"tmdb_movie": 27205}
