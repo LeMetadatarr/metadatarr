@@ -15,19 +15,14 @@ from metadatarr.transport import bypass_cache
 
 PROVIDERS = [
     "anilist", "annas_archive", "apple_podcasts", "audiodb", "bandcamp", "bluray_com",
-    "discogs", "dvdcompare", "jikan_anime", "jikan_manga", "librivox", 
-     "openlibrary",   "skyhook", "soundcloud",
-    "tmdb", "tvdb", "tvmaze", "youtube", "youtube_music",
+    "discogs", "dvdcompare", "jikan_anime", "jikan_manga", "librivox", "openlibrary",
+    "skyhook", "soundcloud", "tmdb", "tvdb", "tvmaze", "youtube", "youtube_music",
 ]
-# these call an optional client library
-OPTIONAL = {"bandcamp", "metal_archives", "pymal_anime", "pymal_manga", "soundcloud"}
-
-
-SENT = []  # the calls that reached the site
-
-
 # these let the failure out of the call: nothing is kept, the next call asks
 RAISING = ["metal_archives", "musicbrainz", "pymal_anime", "pymal_manga"]
+# these call an optional client library
+OPTIONAL = {"bandcamp", "metal_archives", "pymal_anime", "pymal_manga", "soundcloud"}
+SENT = []  # the calls that reached the site
 
 
 def down(*args, **kwargs):
