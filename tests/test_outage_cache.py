@@ -1,14 +1,17 @@
-"""A provider outage is not cached as "no match" (issue 120)."""
+"""A provider outage is not cached as "no match" (issue 120): the failed
+answer is kept for a short time only, with its failure."""
 import pytest
 import requests
 from mediavocab import Signals
 from mediavocab.models import ExternalIds
 from unblock_requests import CloudflareSession
 
+from metadatarr.resolve import _cache
 from metadatarr.resolve._cache import cache, cached_candidates, cached_enrich
 from metadatarr.resolve._errors import trap
 from metadatarr.resolve.base import all_providers
 from metadatarr.resolve.providers import tvdb, youtube, youtube_music
+from metadatarr.transport import bypass_cache
 
 PROVIDERS = [
     "anilist", "annas_archive", "apple_podcasts", "audiodb", "bandcamp", "bluray_com",
@@ -20,8 +23,26 @@ PROVIDERS = [
 OPTIONAL = {"bandcamp", "metal_archives", "pymal_anime", "pymal_manga", "soundcloud"}
 
 
+SENT = []  # the calls that reached the site
+
+
 def down(*args, **kwargs):
+    SENT.append(args)
     raise requests.ConnectionError("the site is down")
+
+
+class Clock:
+    now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    fake = Clock()
+    monkeypatch.setattr(_cache, "_now", fake, raising=False)
+    return fake
 
 
 class DownClient:
@@ -58,21 +79,63 @@ def _signals(provider):
                    content_genres=sorted(provider.genre_filter or []))
 
 
-@pytest.mark.parametrize("name", PROVIDERS)
-def test_an_outage_is_reported_and_not_cached(name):
-    provider, errors = _provider(name), []
+def _ask(provider, name, call=cached_candidates, argument=None):
+    errors, before = [], len(SENT)
     with trap(name, "candidates", errors):
-        assert cached_candidates(provider, _signals(provider)) == []
+        answer = call(provider, argument or _signals(provider))
+    return answer, errors, len(SENT) - before
+
+
+@pytest.mark.parametrize("name", PROVIDERS)
+def test_a_failed_answer_is_kept_for_a_short_time_only(name, clock):
+    provider = _provider(name)
+    answer, errors, sent = _ask(provider, name)
+    assert answer == [] and sent
     assert errors and errors[0].provider == name
-    assert len(cache()) == 0
+    clock.now += 59
+    answer, errors, sent = _ask(provider, name)
+    assert answer == [] and not sent
+    assert errors and errors[0].provider == name
+    clock.now += 2
+    assert _ask(provider, name)[2]
 
 
-def test_an_outage_of_an_enrich_is_not_cached():
-    errors = []
-    with trap("audiodb", "enrich", errors):
-        cached_enrich(all_providers()["audiodb"], ExternalIds(musicbrainz_artist="x"))
-    assert errors
-    assert len(cache()) == 0
+def test_other_signals_ask_and_refresh_asks_again(clock):
+    provider = all_providers()["jikan_anime"]
+    assert _ask(provider, "jikan_anime")[2]
+    other = _signals(provider).model_copy(update={"title": "Z"})
+    assert _ask(provider, "jikan_anime", argument=other)[2]
+    with bypass_cache():
+        assert _ask(provider, "jikan_anime")[2]
+
+
+def test_a_good_answer_after_an_outage_is_cached(clock, monkeypatch):
+    provider = all_providers()["jikan_anime"]
+    _ask(provider, "jikan_anime")
+
+    def up(adapter, request, **kwargs):
+        SENT.append(request)
+        response = requests.Response()
+        response.status_code, response.url = 200, request.url
+        response._content = b'{"data": [{"mal_id": 1, "title": "X"}]}'
+        return response
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", up)
+    clock.now += 61
+    answer, errors, sent = _ask(provider, "jikan_anime")
+    assert [m.signals.title for m in answer] == ["X"] and sent and not errors
+    clock.now += 3600
+    answer, errors, sent = _ask(provider, "jikan_anime")
+    assert answer and not sent and not errors
+
+
+def test_a_failed_enrich_is_kept_for_a_short_time_only(clock):
+    provider, ids = all_providers()["audiodb"], ExternalIds(musicbrainz_artist="x")
+    assert _ask(provider, "audiodb", cached_enrich, ids)[2]
+    _, errors, sent = _ask(provider, "audiodb", cached_enrich, ids)
+    assert errors and not sent
+    clock.now += 61
+    assert _ask(provider, "audiodb", cached_enrich, ids)[2]
 
 
 def test_a_404_is_an_answer(monkeypatch):
