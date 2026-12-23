@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.13a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.13a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.12a1...1.0.13a1)
+
+**Merged pull requests:**
+
+- fix: keep a .nfo on undo, keep a double episode in a pattern and set the dvdcompare cut [\#163](https://github.com/LeMetadatarr/metadatarr/pull/163) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.12a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.12a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.11a1...1.0.12a1)
@@ -416,17 +424,9 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.16.0a1...0.17.0a1)
 
-**Merged pull requests:**
-
-- feat: --incremental tag-library \(skip already-tagged files; --force to re-tag\) [\#62](https://github.com/LeMetadatarr/metadatarr/pull/62) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.16.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.16.0a1) (2026-08-05)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.15.0a6...0.16.0a1)
-
-**Merged pull requests:**
-
-- feat: tagger recognizes yt-dlp/TubeArchivist \[VIDEOID\] filenames -\> youtube id + nfo uniqueid + tutubo enrich [\#61](https://github.com/LeMetadatarr/metadatarr/pull/61) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.15.0a6](https://github.com/LeMetadatarr/metadatarr/tree/0.15.0a6) (2026-08-05)
 
