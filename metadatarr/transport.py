@@ -162,10 +162,18 @@ class HostRateLimiter:
         with self._lock:
             self._per_host[host.lower()] = interval
 
-    def wait(self, host: str) -> None:
+    def tighten(self, host: str, interval: float) -> None:
+        """Raise the interval of *host* to *interval*; a lower one changes nothing."""
         host = host.lower()
         with self._lock:
-            interval = self._per_host.get(host, self._default)
+            self._per_host[host] = max(interval, self._per_host.get(host, self._default))
+
+    def wait(self, host: str, allowance: Optional[float] = None) -> None:
+        """Block until *host* may be asked again. *allowance* is the interval of a
+        caller whose own limit differs from the shared one."""
+        host = host.lower()
+        with self._lock:
+            interval = self._per_host.get(host, self._default) if allowance is None else allowance
             if interval <= 0:
                 return
             now = self._time()
@@ -389,8 +397,10 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
     and serves/writes the disk cache for GET/HEAD ``200`` responses."""
 
     def __init__(self, limiter: HostRateLimiter,
-                 cache: Optional[DiskCache] = None, **kwargs) -> None:
+                 cache: Optional[DiskCache] = None,
+                 allowances: Optional[Dict[str, float]] = None, **kwargs) -> None:
         self._limiter = limiter
+        self._allowances = dict(allowances or {})
         self._cache = cache
         super().__init__(**kwargs)
 
@@ -404,10 +414,9 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
 
         _hide_from_log(request.url)
         host = urlsplit(request.url).netloc.lower()
-        self._limiter.wait(host)
-
         cacheable = self._cache is not None and request.method.upper() in ("GET", "HEAD")
         if not cacheable:
+            self._limiter.wait(host, self._allowances.get(host))
             return self._send_masked(request, **kwargs)
 
         authorization = request.headers.get("Authorization")
@@ -416,6 +425,7 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
         if hit is not None:
             return hit
         LOG.debug("http_cache MISS %s", _public_url(request.url))
+        self._limiter.wait(host, self._allowances.get(host))  # a cached answer costs no slot
         response = self._send_masked(request, **kwargs)
         if response.status_code == 200:
             self._cache.store(request.method, request.url, request.body, response,
@@ -436,19 +446,22 @@ class CachingRateLimitedAdapter(requests.adapters.HTTPAdapter):
         return response
 
 
-def make_session(rate_limits: Optional[Dict[str, float]] = None) -> requests.Session:
+def make_session(rate_limits: Optional[Dict[str, float]] = None,
+                 allowances: Optional[Dict[str, float]] = None) -> requests.Session:
     """Build a :class:`requests.Session` mounting :class:`CachingRateLimitedAdapter`
     on ``http://`` and ``https://``.
 
-    *rate_limits* registers or overrides per-host minimum intervals (seconds) on
-    the shared limiter, so a caller with a stricter policy (e.g. a token-scoped
-    limit) can tighten a host without weakening it for others.
+    *rate_limits* registers per-host minimum intervals (seconds) on the shared
+    limiter. It can only tighten a host: the longest interval any caller gave
+    applies. *allowances* are the intervals of this session alone, for a caller
+    whose key has its own limit; they change nothing for other sessions.
     """
-    if rate_limits:
-        for host, interval in rate_limits.items():
-            _GLOBAL_LIMITER.set_interval(host, interval)
+    for host, interval in (rate_limits or {}).items():
+        _GLOBAL_LIMITER.tighten(host, interval)
 
-    adapter = CachingRateLimitedAdapter(_GLOBAL_LIMITER, _cache_from_env())
+    adapter = CachingRateLimitedAdapter(
+        _GLOBAL_LIMITER, _cache_from_env(),
+        {host.lower(): interval for host, interval in (allowances or {}).items()})
     session = requests.Session()
     session.headers["User-Agent"] = USER_AGENT
     session.mount("http://", adapter)
