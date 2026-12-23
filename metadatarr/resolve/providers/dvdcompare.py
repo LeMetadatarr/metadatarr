@@ -60,6 +60,12 @@ def _infer_variant(version: Optional[str]) -> Optional[VariantKind]:
     return kinds[0] if kinds else None
 
 
+# A title states a cut with these words; "The Director" alone does not.
+_STATED_CUT_RE = re.compile(
+    r"\bdirector[\u2019']?s[\u2019']? cut\b|\b(?:theatrical|extended)\b.*\b(?:cuts?|edition|version)\b"
+    r"|\bremastered\b", re.IGNORECASE)
+
+
 def _infer_picture_format(*texts: Optional[str]) -> Optional[PictureFormat]:
     """Derive a canonical :class:`PictureFormat` from version/format text."""
     blob = " ".join(t.lower() for t in texts if t)
@@ -82,7 +88,9 @@ def _year_from_title(title: str) -> Optional[int]:
 
 
 def _match_to_provider(signals: Signals, top) -> ProviderMatch:
-    variant_kind = _infer_variant(top.version)
+    # a search hit has no ``version``: only its title can state the cut
+    stated = top.title if _STATED_CUT_RE.search(top.title or "") else None
+    variant_kind = _infer_variant(top.version or stated)
     cand_year    = _year_from_title(top.title or "")
     cand_signals = Signals(
         title=top.title,

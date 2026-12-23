@@ -671,7 +671,8 @@ class DiscogsSearchHit(BaseModel):
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
     id: int
     title: str
-    url: Optional[str] = None
+    # a search reply names the page ``uri``, as a path
+    url: Optional[str] = Field(None, validation_alias=AliasChoices("uri", "url"))
     cover_image: Optional[str] = None
     year: Optional[int] = None
     format: List[str] = Field(default_factory=list)
@@ -681,6 +682,11 @@ class DiscogsSearchHit(BaseModel):
     genre: List[str] = Field(default_factory=list)
     style: List[str] = Field(default_factory=list)
     master_id: Optional[int] = None
+
+    @field_validator("url")
+    @classmethod
+    def _full_address(cls, v):
+        return f"https://www.discogs.com{v}" if v and v.startswith("/") else v
 
     @field_validator("year", mode="before")
     @classmethod

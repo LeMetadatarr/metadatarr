@@ -894,18 +894,31 @@ def build_rename_target(*, signals: Signals, media_kind: str,
     episode = signals.episode
 
     if pattern:
+        if episode is None and number and number.startswith("S"):  # a double episode
+            season_text, episode_text = number[1:].split("E", 1)
+        else:
+            season_text = f"{season:02d}" if season is not None else ""
+            episode_text = f"{episode:02d}" if episode is not None else ""
         fields = {
             "title": title,
             "year": year if year is not None else "",
             "id": tmdb_id if tmdb_id is not None else "",
             "artist": artist,
-            "season": f"{season:02d}" if season is not None else "",
-            "episode": f"{episode:02d}" if episode is not None else "",
+            "season": season_text,
+            "episode": episode_text,
         }
         try:
             base = pattern.format(**fields)
-        except (KeyError, IndexError):
+        except (KeyError, IndexError) as exc:
+            LOG.warning("rename pattern %r has the unknown field %s: %r is named by its title",
+                        pattern, exc, title)
             base = title
+        else:
+            empty = [name for name, value in fields.items()
+                     if value == "" and f"{{{name}" in pattern]
+            if empty:
+                LOG.warning("rename pattern: no value for %s in the name of %r",
+                            ", ".join(empty), title)
         base = _sanitize_name_component(base)
         return f"{base}{ext}"
 
@@ -1006,9 +1019,9 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
         return "skipped-unmatched", None
 
     number = None
-    if media_kind == "episodic" and not rename_pattern:
+    if media_kind == "episodic":
         number = _episode_number(path, signals)
-        if number is None:  # a name without it would not say which episode this is
+        if number is None and not rename_pattern:  # a name without it would not say which episode this is
             return "skipped-no-number", None
     target = _plan_rename_target(
         path=path, signals=signals, media_kind=media_kind,
@@ -1691,7 +1704,7 @@ def undo_renames(root: str, *, journal_path: Optional[str] = None,
             remaining.append(record)
             continue
 
-        if old_path.exists():
+        if os.path.lexists(old_path):  # a link without a target counts too
             try:
                 same = old_path.samefile(new_path)
             except OSError:
@@ -1715,6 +1728,11 @@ def undo_renames(root: str, *, journal_path: Optional[str] = None,
             remaining.append(record)
             continue
 
+        if new_nfo is not None and old_nfo is not None and new_nfo.exists():
+            if os.path.lexists(old_nfo) and not (old_nfo.exists() and old_nfo.samefile(new_nfo)):
+                result.details.append(
+                    f"kept: {old_nfo} is occupied, {new_nfo} stays where it is")
+                new_nfo = None
         if new_nfo is not None and old_nfo is not None and new_nfo.exists():
             nfo_error = _move_atomic(new_nfo, old_nfo)
             if nfo_error is not None:
