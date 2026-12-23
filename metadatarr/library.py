@@ -684,6 +684,11 @@ _MP4_ATOM_MAP = {"title": "\xa9nam", "artist": "\xa9ART", "date": "\xa9day",
                  "genre": "\xa9gen", "album": "\xa9alb"}
 
 
+def _tags_backup(path: Path) -> Path:
+    """The ``--backup-tags`` file of the media file *path*."""
+    return path.with_name(path.name + ".origtags.json")
+
+
 def _backup_tags_sidecar(path: Path, tags: Dict[str, Any]) -> None:
     """Dump *tags* (the file's tags BEFORE any write-tags modification) to
     a ``<file>.origtags.json`` sidecar, so a user can manually restore them.
@@ -691,7 +696,7 @@ def _backup_tags_sidecar(path: Path, tags: Dict[str, Any]) -> None:
     Best-effort and never clobbers an existing backup — only the very first
     write-tags pass over a file gets to record the pristine original.
     """
-    backup_path = path.with_name(path.name + ".origtags.json")
+    backup_path = _tags_backup(path)
     if backup_path.exists():
         return
     try:
@@ -1040,6 +1045,12 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
     if error is not None:
         return "error", None
 
+    tags_record: Dict[str, str] = {}
+    old_tags, new_tags = _tags_backup(path), _tags_backup(target)
+    if old_tags.exists() and not os.path.lexists(new_tags):
+        if _move_atomic(old_tags, new_tags) is None:
+            tags_record = {"old_tags": str(old_tags), "new_tags": str(new_tags)}
+
     moved_nfo_from: Optional[Path] = None
     moved_nfo_to: Optional[Path] = None
     if nfo_path is not None and nfo_path.exists():
@@ -1059,7 +1070,7 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
                     _append_journal_record(journal_path, {
                         "timestamp": datetime.now(timezone.utc).isoformat(),
                         "old_path": str(path), "new_path": str(target),
-                        "old_nfo": None, "new_nfo": None,
+                        "old_nfo": None, "new_nfo": None, **tags_record,
                     })
                 return "renamed", target
         nfo_error = _move_atomic(nfo_path, nfo_target)
@@ -1075,6 +1086,7 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
             "old_path": str(path), "new_path": str(target),
             "old_nfo": str(moved_nfo_from) if moved_nfo_from else None,
             "new_nfo": str(moved_nfo_to) if moved_nfo_to else None,
+            **tags_record,
         })
 
     return "renamed", target
@@ -1394,8 +1406,8 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
     id_like_word = (not matched and len(file.path.stem) == 11
                     and _PLAIN_WORD_RE.fullmatch(file.path.stem) is not None)
     if not write_nfo or id_like_word:
+        tags_written, tags_note = _do_write_tags()  # before the file moves
         rename_action, renamed_to = _do_rename(None)
-        tags_written, tags_note = _do_write_tags()
         return TagResult(path=file.path, matched=matched,
                          external_ids=external_ids, nfo_path=None,
                          action="skipped",
@@ -1404,8 +1416,8 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                          tags_written=tags_written, tags_note=tags_note)
 
     if dry_run:
+        tags_written, tags_note = _do_write_tags()  # before the file moves
         rename_action, renamed_to = _do_rename(nfo_path if nfo_path.exists() else None)
-        tags_written, tags_note = _do_write_tags()
         return TagResult(path=file.path, matched=matched,
                          external_ids=external_ids, nfo_path=nfo_path,
                          action="would-write",
@@ -1434,8 +1446,8 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
                          action="error", note=str(exc),
                          tags_written=tags_written, tags_note=tags_note)
 
+    tags_written, tags_note = _do_write_tags()  # before the file moves
     rename_action, renamed_to = _do_rename(nfo_path)
-    tags_written, tags_note = _do_write_tags()
     final_nfo_path = renamed_to.with_suffix(".nfo") if (
         rename_action == "renamed" and renamed_to is not None) else nfo_path
 
@@ -1493,7 +1505,9 @@ def tag_library(root: str, *, media: str = "both", write_nfo: bool = True,
 
     planned_renames: Dict[Path, bool] = {}
     results: List[TagResult] = []
-    for file in scan(root, media=media, skip_extras=skip_extras, stats=stats):
+    # listed before the first move: a file moved into a folder that was there
+    # already must not be met again
+    for file in list(scan(root, media=media, skip_extras=skip_extras, stats=stats)):
         result = tag_file(file, write_nfo=write_nfo, dry_run=dry_run,
                           min_confidence=min_confidence,
                           rename=rename, rename_pattern=rename_pattern,
@@ -1702,6 +1716,13 @@ def undo_renames(root: str, *, journal_path: Optional[str] = None,
                 remaining.append(record)
                 continue
 
+        tags_from = Path(record["new_tags"]) if record.get("new_tags") else None
+        tags_to = Path(record["old_tags"]) if record.get("old_tags") else None
+        if tags_from is not None and os.path.lexists(tags_to):
+            result.details.append(
+                f"kept: {tags_to} is occupied, {tags_from} stays where it is")
+            tags_from = None
+
         if dry_run:
             result.reversed += 1
             result.details.append(f"would move: {new_path} -> {old_path}")
@@ -1722,6 +1743,12 @@ def undo_renames(root: str, *, journal_path: Optional[str] = None,
                            new_nfo, old_nfo, nfo_error)
                 result.details.append(
                     f"warning: nfo {new_nfo} -> {old_nfo} failed: {nfo_error}")
+
+        if tags_from is not None and tags_from.exists():
+            tags_error = _move_atomic(tags_from, tags_to)
+            if tags_error is not None:
+                result.details.append(
+                    f"warning: tag backup {tags_from} -> {tags_to} failed: {tags_error}")
 
         result.reversed += 1
         result.details.append(f"reversed: {new_path} -> {old_path}")
