@@ -152,7 +152,7 @@ def _probe(external_ids: ExternalIds) -> Dict[str, str]:
         if val is not None:
             probe[fname] = str(val)
     probe.update((k, v) for k, v in external_ids.extra.items() if isinstance(v, str))
-    return probe
+    return dict(sorted(probe.items()))  # _FIRST_CLASS is a set
 
 
 def _fill(external_ids: ExternalIds, live: Dict[str, str],
@@ -251,13 +251,18 @@ class MappingStore:
     def apply_overrides(self, external_ids: ExternalIds) -> ExternalIds:
         """``external_ids`` with the values of every overriding entry that
         shares an identifier with it. An entry that changes a value is followed
-        by a match on the new values. Each entry applies once, so two entries
-        cannot loop."""
+        by a match on the new values. An entry that corrects a value applies
+        first, so a wrong entry that no longer matches adds nothing. Each entry
+        applies once, so two entries cannot loop."""
         applied: set = set()
         while True:
-            for role, key, value in [(r, k, v) for r in EntityRole
-                                     for k, v in _probe(external_ids).items()]:
-                entry = self._index.get((role, key, _norm(value)))
+            live = _probe(external_ids)
+            found = [self._index.get((role, key, _norm(value)))
+                     for role in EntityRole for key, value in live.items()]
+            # stable: among equals, the order of the roles and the keys
+            found.sort(key=lambda e: e is None or not any(
+                k in live and _norm(live[k]) != _norm(e.identifiers[k]) for k in e.overrides))
+            for entry in found:
                 if entry is None or not entry.overrides or entry in applied:
                     continue
                 applied.add(entry)
