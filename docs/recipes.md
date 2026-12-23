@@ -208,4 +208,4 @@ Write one class for the source, with one method for each request and a Pydantic
 model for each reply. See `OpenLibraryClient` in `metadatarr/client.py`.
 
 ---
-[← Prev](models.md) · [Home](index.md) · [Next →](troubleshooting.md)
+[← Prev](models.md) · [Home](index.md) · [Next →](catalog.md)

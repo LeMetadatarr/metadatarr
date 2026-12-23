@@ -91,4 +91,4 @@ logging.basicConfig(level=logging.DEBUG)
 Then each request line and response status goes to the output.
 
 ---
-[← Prev](recipes.md) · [Home](index.md) · [Next →](add-provider.md)
+[← Prev](transport.md) · [Home](index.md) · [Next →](add-provider.md)

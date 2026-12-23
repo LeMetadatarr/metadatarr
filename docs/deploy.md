@@ -16,7 +16,7 @@ docker compose up -d --build
 curl http://localhost:8000/healthz
 ```
 
-Open `http://localhost:8000/` for the WebUI — see [webui.md](webui.md) for a
+Open `http://localhost:8000/` for the WebUI. See [webui.md](webui.md) for a
 tour of the pages.
 
 The image installs from source (`pip install ".[server]"` against the repo
@@ -28,22 +28,22 @@ All are optional. The providers that need no key work without them.
 
 | Variable | Purpose |
 | --- | --- |
-| `TMDB_API_KEY` | enables the TMDB provider; a v3 key or a v4 token (the token goes in the `Authorization` header; a v3 key goes in the query and the debug log shows it as `***`) |
+| `TMDB_API_KEY` | enables the TMDB provider. A v3 key or a v4 token (the token goes in the `Authorization` header. A v3 key goes in the query and the debug log shows it as `***`) |
 | `TVDB_API_KEY` | enables the TheTVDB provider |
 | `DISCOGS_TOKEN` | raises the request limit of the Discogs provider |
 | `METADATARR_HTTP_CACHE` | directory for the on-disk HTTP response cache (default: unset = no cache) |
-| `METADATARR_HTTP_CACHE_TTL` | cache TTL in seconds (default 86400; `0` = no expiry); also the `max-age` the API sends |
-| `METADATARR_API_KEYS` | comma-separated API keys; unset = no authentication |
-| `METADATARR_AUTH_EXEMPT` | comma-separated CIDRs that need no key and are not rate limited; `private` = loopback, RFC 1918, 100.64.0.0/10 (Tailscale), IPv6 ULA and link-local |
-| `METADATARR_RATE_LIMIT` | requests per minute per API key (per client address when keys are off); unset or `0` = no limit |
+| `METADATARR_HTTP_CACHE_TTL` | cache TTL in seconds (default 86400. `0` = no expiry). Also the `max-age` the API sends |
+| `METADATARR_API_KEYS` | comma-separated API keys. Unset = no authentication |
+| `METADATARR_AUTH_EXEMPT` | comma-separated CIDRs that need no key and are not rate limited. `private` = loopback, RFC 1918, 100.64.0.0/10 (Tailscale), IPv6 ULA and link-local |
+| `METADATARR_RATE_LIMIT` | requests per minute per API key (per client address when keys are off). Unset or `0` = no limit |
 | `METADATARR_RATE_LIMIT_BURST` | requests allowed at once before the limit applies (default: the per-minute rate) |
-| `METADATARR_AUDIO_ROOTS` | directories (separated by `:`) that `/api/v1/identify/audio?path=` may read; unset = uploads only |
+| `METADATARR_AUDIO_ROOTS` | directories (separated by `:`) that `/api/v1/identify/audio?path=` may read. Unset = uploads only |
 | `METADATARR_MAX_UPLOAD_BYTES` | largest audio upload or path-read file accepted (default 50 MiB) |
-| `METADATARR_CATALOG_CACHE_TTL` | seconds the lookup, credits and person answers are kept in memory (default 3600); also their `max-age` |
-| `METADATARR_CATALOG_CACHE_SIZE` | most answers kept in that cache (default 1000; `0` = no cache) |
+| `METADATARR_CATALOG_CACHE_TTL` | seconds the lookup, credits and person answers are kept in memory (default 3600). Also their `max-age` |
+| `METADATARR_CATALOG_CACHE_SIZE` | most answers kept in that cache (default 1000. `0` = no cache) |
 | `METADATARR_CATALOG_TIMEOUT` | seconds each provider gets to answer a lookup, credits or person question (default 10) |
-| `METADATARR_OFFLINE_DIR` | directory of the SQLite files the [offline layer](offline.md) reads; unset = layer off |
-| `METADATARR_OFFLINE_MAX_AGE` | seconds after which an offline set counts as stale and live providers are asked (default 2592000; `0` = never) |
+| `METADATARR_OFFLINE_DIR` | directory of the SQLite files the [offline layer](offline.md) reads. Unset = layer off |
+| `METADATARR_OFFLINE_MAX_AGE` | seconds after which an offline set counts as stale and live providers are asked (default 2592000. `0` = never) |
 
 A malformed numeric or network setting stops the server at start-up with a message that names the variable. A burst or an upload cap of 0 or below is refused too.
 
@@ -52,15 +52,16 @@ or via `docker run -e ...`.
 
 ## Volumes
 
-- `/data` — HTTP cache (`METADATARR_HTTP_CACHE=/data/http-cache`).
-- `/config` — `XDG_CONFIG_HOME`, so your mappings overlay lives at
+- `/data`: HTTP cache (`METADATARR_HTTP_CACHE=/data/http-cache`).
+
+- `/config`: `XDG_CONFIG_HOME`, so your mappings overlay lives at
   `/config/metadatarr/mappings.toml` inside the container. Mount a host file
   there to add cross-platform identity assertions without rebuilding the
   image.
 
 ## HTTP API
 
-Every route is under `/api/v1`; the interactive schema is at `/docs` and
+Every route is under `/api/v1`. The interactive schema is at `/docs` and
 `/openapi.json` (its version is the package version). The routes that
 predate versioning (`/resolve`, `/candidates`, `/enrich`, `/providers`,
 `/healthz`, `/stats`, `/identify/audio`) also answer at their unversioned
@@ -68,16 +69,16 @@ paths.
 
 | Route | Purpose |
 | --- | --- |
-| `POST /api/v1/resolve` | resolve one `Signals` bag; also takes `ids` (scheme to value) and `kind`, narrows a title resolve by them, and resolves by ids alone (see [catalog.md](catalog.md#resolving-with-ids)) |
+| `POST /api/v1/resolve` | resolve one `Signals` bag. Also takes `ids` (scheme to value) and `kind`, narrows a title resolve by them, and resolves by ids alone (see [catalog.md](catalog.md#resolving-with-ids)) |
 | `GET /api/v1/lookup?scheme=…&value=…&kind=…` | an item's details with its children one level down |
 | `GET /api/v1/credits?scheme=…&value=…&kind=…` | the people credited on an item, with roles from a fixed vocabulary |
 | `GET /api/v1/person?scheme=…&value=…` | a person and their filmography |
-| `GET /api/v1/resolve?title=…&year=…&medium=…` | the same from query parameters named after `Signals` fields; answers `304` to a matching `If-None-Match` |
-| `POST /api/v1/resolve/batch` | `{"items": [Signals, …]}`, at most 100; results come back in request order, each `{"index", "ok": true, "result": {…}, "error": null}` or `{"index", "ok": false, "result": null, "error": "…"}`; costs one rate-limit token per item |
-| `POST /api/v1/candidates` | every provider's match, ranked, without consolidation; takes a `kind` (see [Searching by kind](#searching-by-kind)) |
+| `GET /api/v1/resolve?title=…&year=…&medium=…` | the same from query parameters named after `Signals` fields. Answers `304` to a matching `If-None-Match` |
+| `POST /api/v1/resolve/batch` | `{"items": [Signals, …]}`, at most 100. Results come back in request order, each `{"index", "ok": true, "result": {…}, "error": null}` or `{"index", "ok": false, "result": null, "error": "…"}`. Costs one rate-limit token per item |
+| `POST /api/v1/candidates` | every provider's match, ranked, without consolidation. Takes a `kind` (see [Searching by kind](#searching-by-kind)) |
 | `POST /api/v1/enrich` | derive more ids from the ids given |
-| `POST /api/v1/identify/video` | `{"filename", "duration"?, "size"?, "hints"?}`: parse the file name as a library scan would (only its last path component; the server opens nothing), fill `runtime` from `duration` (seconds), apply `hints` (`Signals` fields), then resolve |
-| `POST /api/v1/identify/audio` | audio fingerprint, then resolve: a multipart `file` upload, or `?path=` naming a file under `METADATARR_AUDIO_ROOTS` (any other path is refused with `403`; either source above `METADATARR_MAX_UPLOAD_BYTES` gets `413`) |
+| `POST /api/v1/identify/video` | `{"filename", "duration"?, "size"?, "hints"?}`: parse the file name as a library scan would (only its last path component. The server opens nothing), fill `runtime` from `duration` (seconds), apply `hints` (`Signals` fields), then resolve |
+| `POST /api/v1/identify/audio` | audio fingerprint, then resolve: a multipart `file` upload, or `?path=` naming a file under `METADATARR_AUDIO_ROOTS` (any other path is refused with `403`. Either source above `METADATARR_MAX_UPLOAD_BYTES` gets `413`) |
 
 ### Searching by kind
 
@@ -87,7 +88,7 @@ fields. A media kind (`movie`, `collection`, `series`, `season`, `episode`,
 `chapter`) runs the usual title search with that kind's medium, unless the
 request names a `medium`. Any other kind, such as `performer`, `studio` or
 `scene`, asks only the providers whose `search_kinds` capability lists it,
-with `title` as the name to search; a kind no provider lists answers `[]`.
+with `title` as the name to search. A kind no provider lists answers `[]`.
 Providers gated on a content genre answer only when `content_genres` carries
 that genre.
 
@@ -105,14 +106,14 @@ Every row of a request with a `kind` carries the search-candidate fields:
 ```
 
 For a media kind the rows are the providers' matches (`signals`,
-`external_ids`, `relations`, `variants`) with those fields added; `ids`
+`external_ids`, `relations`, `variants`) with those fields added. `ids`
 flattens `external_ids`, its `extra` keys included. A request without `kind`
 answers exactly as before. Rows are ranked by `confidence`.
 
 Lookup responses carry an `ETag` and `Cache-Control: max-age` equal to the
 provider cache TTL (`private` when API keys are on). A result produced while
 a provider failed is sent with `no-cache`. Add `?refresh=1` to skip the
-provider and HTTP caches for one request; the fresh result replaces the
+provider and HTTP caches for one request. The fresh result replaces the
 cached one. The lookup, credits and person routes have their own in-memory
 cache and error codes, described in [catalog.md](catalog.md).
 
@@ -124,20 +125,20 @@ route except `/healthz`, `/api/v1/healthz` and `/static/` needs an
 without one. Clients in `METADATARR_AUTH_EXEMPT` need no key.
 
 `METADATARR_RATE_LIMIT` enables a token bucket per key (per client address
-when keys are off); a client over its limit gets `429` with `Retry-After`
+when keys are off). A client over its limit gets `429` with `Retry-After`
 in seconds. A batch costs one token per item: a batch the bucket cannot
 cover is refused with `429` and `Retry-After` (the request's own token is still
 spent, so refused batches are not free), and a batch with more items
 than the burst can never be covered, so it is refused at once with a message
 naming the burst. Set the burst to at least the largest batch you send.
 Uploads to `/identify/audio` larger than `METADATARR_MAX_UPLOAD_BYTES` get
-`413`; the server checks `Content-Length` first and otherwise stops reading
+`413`. The server checks `Content-Length` first and otherwise stops reading
 once the body passes the limit.
 
 The client address is the TCP peer. `metadatarr serve` starts uvicorn with proxy headers off, so a client cannot
 claim an exempt address with `X-Forwarded-For`. If you embed `create_app()`
 in your own uvicorn, pass `**UVICORN_OPTIONS` (from
-`metadatarr.server.app`) too; when uvicorn's default proxy-header handling is
+`metadatarr.server.app`) too. When uvicorn's default proxy-header handling is
 on anyway, the server cannot tell the real peer from a forged one, so any
 request carrying `X-Forwarded-For`, `Forwarded` or `X-Real-IP` gets no
 exemption and shares one rate-limit bucket (it can still use an API key).

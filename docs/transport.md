@@ -7,14 +7,15 @@ verify: python ../.github/scripts/check_examples.py
 see: recipes.md
 -->
 
-Every request this package issues goes through a single shared session built by
+The clients and the providers in this package use sessions built by
 `metadatarr.transport.make_session`. The session mounts one adapter that adds
 two behaviours on top of plain `requests`:
 
-- **Per-host rate limiting** — requests to throttled hosts are spaced by a
+- **Per-host rate limiting**: requests to throttled hosts are spaced by a
   minimum interval, coordinated process-wide so the concurrent resolver
   fan-out cannot burst a single host through several providers that share it.
-- **Opt-in disk caching** — GET/HEAD responses with status `200` are stored on
+
+- **Opt-in disk caching**: GET/HEAD responses with status `200` are stored on
   disk when `METADATARR_HTTP_CACHE` is set, using the standard library only.
 
 ```py
@@ -26,11 +27,12 @@ resp = session.get("https://example.com/api")
 
 ## Scope
 
-Rate limiting and disk caching apply to HTTP that this package issues directly
-— the typed clients in `metadatarr.client` and the in-tree providers under
+Rate limiting and disk caching apply to HTTP that this package issues directly:
+the typed clients in `metadatarr.client` and the in-tree providers under
 `metadatarr/resolve/providers/`. Providers whose network access happens inside
 sibling libraries reach the network through those libraries' own sessions and
 are not covered by this transport.
+`metadatarr-sync` downloads with plain `requests`, without this transport.
 
 ## Per-host rate limits
 
@@ -39,9 +41,9 @@ Intervals are minimum seconds between requests to a host, keyed by
 
 | Host | Interval | Source |
 |---|---|---|
-| `musicbrainz.org` | 1.0 s | [MusicBrainz API rate limiting](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting) — 1 req/s |
-| `api.discogs.com` | 1.0 s | [Discogs API](https://www.discogs.com/developers) — 60 req/min authenticated |
-| `www.wikidata.org` | 0.5 s | [Wikidata data access](https://www.wikidata.org/wiki/Wikidata:Data_access) — courteous 2 req/s |
+| `musicbrainz.org` | 1.0 s | [MusicBrainz API rate limiting](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting) (1 request each second) |
+| `api.discogs.com` | 1.0 s | [Discogs API](https://www.discogs.com/developers) (60 requests each minute with a token) |
+| `www.wikidata.org` | 0.5 s | [Wikidata data access](https://www.wikidata.org/wiki/Wikidata:Data_access) (2 requests each second) |
 
 A caller can register or tighten a host's interval:
 
@@ -55,11 +57,11 @@ caller applies to every session for that host.
 ## Disk cache
 
 Set `METADATARR_HTTP_CACHE` to enable caching. GET and HEAD responses with
-status `200` are stored; other methods and non-200 responses pass through.
+status `200` are stored. Other methods and non-200 responses pass through.
 
 | Variable | Meaning |
 |---|---|
-| `METADATARR_HTTP_CACHE` | `1` (or any non-empty value) enables caching. A path value (e.g. `/tmp/my_cache`) sets the cache directory; otherwise `~/.cache/metadatarr/http` is used. |
+| `METADATARR_HTTP_CACHE` | `1` (or any non-empty value) enables caching. A path value (e.g. `/tmp/my_cache`) sets the cache directory. Otherwise `~/.cache/metadatarr/http` is used. |
 | `METADATARR_HTTP_CACHE_TTL` | Entry lifetime in seconds. Defaults to `86400` (24 h). `0` caches indefinitely. |
 
 ```bash

@@ -41,7 +41,7 @@ Each extra has these fields:
 | `site`, `key` | the site that hosts it (`youtube`, `vimeo`) and its id there |
 | `url` | its address |
 | `language`, `country` | ISO 639-1 and ISO 3166-1 codes, empty when the catalogue does not say |
-| `official` | whether the catalogue marks it as the studio's or label's own; `null` when it does not say |
+| `official` | whether the catalogue marks it as the studio's or label's own. `null` when it does not say |
 | `resolution` | the height the site offers it in, in pixels |
 | `runtime_s` | its length in seconds |
 | `published` | the ISO date it appeared |
@@ -53,11 +53,11 @@ A word without a type in the vocabulary, such as TMDB's "Bloopers" or
 
 | Provider | Kinds and schemes | What it lists |
 | --- | --- | --- |
-| `tmdb` (needs `TMDB_API_KEY`) | movie by tmdb or imdb; series by tmdb, imdb or tvdb; season by tmdb or tvdb (`<series id>/<season number>`) | every video TMDB has for the movie, series or season, with type, language, country, official flag, resolution and date |
+| `tmdb` (needs `TMDB_API_KEY`) | movie by tmdb or imdb. Series by tmdb, imdb or tvdb. Season by tmdb or tvdb (`<series id>/<season number>`) | every video TMDB has for the movie, series or season, with type, language, country, official flag, resolution and date |
 | `skyhook` (no key) | movie by tmdb or imdb | the one YouTube trailer Radarr's metadata proxy names for the movie |
-| `discogs` (no key) | album by discogs release id | the videos linked to the release, each a `music-video` with its length; Discogs gives them no type and no official flag |
+| `discogs` (no key) | album by discogs release id | the videos linked to the release, each a `music-video` with its length. Discogs gives them no type and no official flag |
 
-TMDB is asked first for a movie, since it lists every video; without its key,
+TMDB is asked first for a movie, since it lists every video. Without its key,
 or when it fails, the proxy's trailer answers, and a failed TMDB is listed
 under `errors`. Without `TMDB_API_KEY`, series and seasons have no provider,
 so a question about them is `501` with a message naming `tmdb` as the
@@ -84,17 +84,18 @@ the work's title), `editor`, `version`, `source_formats`, `released` (the
 date as the catalogue writes it), `url` (the page that describes it),
 `subtype` (the catalogue's own type, such as `fanfix` or `tv_to_movie`), `of`
 (the id the question named) and, when the catalogue gives them,
-`running_time`, `available_in` and `release_information` as written there.
-`ext_ids.ifdb` is the edit's Internet Fanedit Database id when the catalogue
-gives one. `release_date` and `year` read the catalogue's date, which IFDB
-writes as a month and year ("April 2026") or a bare year; `release_date` is
+`running_time`, `available_in` and `release_information` as written there. `ext_ids.ifdb` is the edit's Internet Fanedit Database id when the catalogue
+gives one.
+
+`release_date` and `year` read the catalogue's date, which IFDB
+writes as a month and year ("April 2026") or a bare year. `release_date` is
 then `2026-04` or `2026`. `runtime_min` is empty for a running time that does
 not read as minutes or exceeds a day.
 
 The variants are searched by the work's title. `title` and `year` name the
 work, and the title you send is at most 200 characters. With `year`, edits released more than
 a year before the work are dropped (IFDB's search cannot tell a film from its
-remake); an edit without a release date is kept. Without `title`, the work is looked up by its id first (as
+remake). An edit without a release date is kept. Without `title`, the work is looked up by its id first (as
 `/api/v1/lookup` would), a work no catalogue knows is `404`, and an id no
 available provider can look up is `501` with a message asking for the title.
 
@@ -102,13 +103,13 @@ available provider can look up is `501` with a message asking for the title.
 
 | Provider | Kinds and schemes | What it lists |
 | --- | --- | --- |
-| `pyfanedit` (no key) | movie by tmdb or imdb; series by tvdb, tmdb or imdb | the fan edits the Internet Fanedit Database lists for the work's title: name, faneditor, release date, running time, cover, synopsis and type |
+| `pyfanedit` (no key) | movie by tmdb or imdb. Series by tvdb, tmdb or imdb | the fan edits the Internet Fanedit Database lists for the work's title: name, faneditor, release date, running time, cover, synopsis and type |
 
 The `pyfanedit` library reads each edit's faneditor, release date, running
 time, cover and synopsis from IFDB's search page. It reads no IFDB id there,
 so `ext_ids` stays empty until it does, and the formats an edit is available
 in and how it is released appear only on the edit's own page, which is not
-read; those fields are present only when the search result carries them.
+read. Those fields are present only when the search result carries them.
 
 A search of fanedit.org that fails is an error of the answer: `502` with the
 failure under `errors`, never an empty list, and it is not cached.
@@ -135,14 +136,16 @@ curl -s 'http://localhost:8000/api/v1/variants?scheme=tmdb&value=11&kind=movie&t
 
 From Python, the same questions go through `catalog.ask`:
 
-```python
+These calls send requests to TMDB, the Servarr proxy or fanedit.org.
+
+```py
 from metadatarr import catalog
 
 extras = catalog.ask("extras", "imdb", "tt0133093", "movie").value
 edits = catalog.ask("variants", "tmdb", "11", "movie", title="Star Wars", year=1977).value
 ```
 
-`catalog.ask("variants", …)` needs the title; the HTTP route looks it up when
+`catalog.ask("variants", …)` needs the title. The HTTP route looks it up when
 it is missing.
 
 ---
