@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.15a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.15a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.14a1...1.0.15a1)
+
+**Merged pull requests:**
+
+- fix: meet each file once in a walk, and tag a file before it moves [\#166](https://github.com/LeMetadatarr/metadatarr/pull/166) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.14a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.14a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.13a1...1.0.14a1)
@@ -384,10 +392,6 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.19.1a2...0.19.2a1)
 
-**Merged pull requests:**
-
-- fix: servarr-proxy movie lookup returns the IMDb id [\#66](https://github.com/LeMetadatarr/metadatarr/pull/66) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.19.1a2](https://github.com/LeMetadatarr/metadatarr/tree/0.19.1a2) (2026-10-09)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.19.1a1...0.19.1a2)
@@ -407,10 +411,6 @@
 ## [0.19.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.19.0a1) (2026-08-05)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.18.0a1...0.19.0a1)
-
-**Merged pull requests:**
-
-- feat: --write-tags — embed resolved metadata into music files \(opt-in, dry-run, mutagen\) [\#65](https://github.com/LeMetadatarr/metadatarr/pull/65) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.18.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.18.0a1) (2026-08-05)
 
