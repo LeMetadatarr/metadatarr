@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.17a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.17a1) (2026-12-24)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.16a1...1.0.17a1)
+
+**Merged pull requests:**
+
+- fix: tag a .wav and leave one with wrong sizes untouched [\#186](https://github.com/LeMetadatarr/metadatarr/pull/186) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.16a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.16a1) (2026-12-24)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.15a1...1.0.16a1)
@@ -377,10 +385,6 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.20.0a1...0.20.0a2)
 
-**Merged pull requests:**
-
-- chore: remove adult content providers [\#70](https://github.com/LeMetadatarr/metadatarr/pull/70) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.20.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.20.0a1) (2026-10-09)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.19.2a1...0.20.0a1)
@@ -392,10 +396,6 @@
 ## [0.19.1a2](https://github.com/LeMetadatarr/metadatarr/tree/0.19.1a2) (2026-10-09)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.19.1a1...0.19.1a2)
-
-**Merged pull requests:**
-
-- ci: install the server and tag extras so every test runs [\#71](https://github.com/LeMetadatarr/metadatarr/pull/71) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.19.1a1](https://github.com/LeMetadatarr/metadatarr/tree/0.19.1a1) (2026-09-01)
 
