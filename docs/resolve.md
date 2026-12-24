@@ -314,7 +314,7 @@ Default `lookup_candidates` wraps `lookup`. Built-in overrides:
 | `musicbrainz` | 5 | a single recording search returns all candidates |
 | `wikidata` | 3 | one search + one entity fetch per candidate |
 | `metal_archives` | 5 | a single song search returns all candidates |
-| `pymal_anime` | 5 | one search + one id lookup per candidate |
+| `pymal_anime` | 5 | one search + one lookup per candidate for its ids on other sites |
 | `pymal_manga` | 5 | a single search returns all candidates |
 
 The built-in overrides raise when the upstream fails, so an outage appears in
