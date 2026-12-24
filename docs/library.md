@@ -125,6 +125,11 @@ name marks it, as in `S2005E01`. Without
 `--rename-pattern`, an episode whose name gives no season and episode number and
 no date is not renamed. The command reports it as `skipped-no-number`.
 
+In a pattern, `{episode}` of a double episode is `01-E02`, so
+`{season}x{episode}` gives `01x01-E02`. A later run reads that name back with
+both numbers when a small `x` stands directly between the numbers and the season
+has one or two digits.
+
 A move does not overwrite a file. A dry run shows `skipped-exists` for a second
 file with the same target. A move does not work across filesystems. The `.nfo`
 file moves with the media file, but not with `--no-nfo` or when a `.nfo` file
