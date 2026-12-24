@@ -46,26 +46,22 @@ def pymal(monkeypatch):
     return package
 
 
-@pytest.mark.xfail(strict=True, raises=AttributeError, reason="metadatarr#182")
 def test_an_anime_match_has_the_ids_of_arm():
     signals = Signals(title="Cowboy Bebop", medium=MediaType.EPISODIC_SERIES, content_genres=[GENRE_ANIME])
     [match] = PymalAnimeProvider().lookup_candidates(signals)
     assert match.external_ids == ExternalIds(**BEBOP)
 
 
-@pytest.mark.xfail(strict=True, raises=AttributeError, reason="metadatarr#182")
 def test_anime_enrich_adds_the_ids_of_arm_to_the_given_ids():
     ids = PymalAnimeProvider().enrich(ExternalIds(mal_id=1, wikidata="Q1"))
     assert ids == ExternalIds(**BEBOP, wikidata="Q1")
 
 
-@pytest.mark.xfail(strict=True, raises=AttributeError, reason="metadatarr#182")
 def test_a_manga_match_does_not_take_the_ids_of_an_anime():
     signals = Signals(title="Monster", medium=MediaType.COMIC, content_genres=[GENRE_MANGA])
     [match] = PymalMangaProvider().lookup_candidates(signals)
     assert match.external_ids == ExternalIds(mal_id=1)
 
 
-@pytest.mark.xfail(strict=True, raises=AttributeError, reason="metadatarr#182")
 def test_manga_enrich_does_not_take_the_ids_of_an_anime():
     assert PymalMangaProvider().enrich(ExternalIds(mal_id=1)) is None
