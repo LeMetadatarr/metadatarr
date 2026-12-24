@@ -13,13 +13,13 @@ from metadatarr import library
 IDS = {"isrc": "GBAAA9900001", "musicbrainz_recording": "abc-123"}
 
 
-def wav(path, width=2, frames=801, riff=None, data=None):
+def wav(path, width=2, frames=801, riff=None, data=None, sample=1):
     """A .wav of *frames* samples; *riff* and *data* overwrite the two size fields."""
     with wave.open(str(path), "wb") as audio:
         audio.setnchannels(1)
         audio.setsampwidth(width)
         audio.setframerate(8000)
-        audio.writeframes(b"\x01" * width * frames)
+        audio.writeframes(bytes([sample]) * width * frames)
     raw = bytearray(path.read_bytes())
     if riff is not None:
         raw[4:8] = riff.to_bytes(4, "little")
@@ -74,6 +74,13 @@ def test_write_tags_writes_id3_frames_and_keeps_the_audio(tmp_path, monkeypatch,
     assert (tmp_path / (name + ".origtags.json")).exists()
 
 
+def empty_data_before_the_samples(path):
+    wav(path)
+    raw = path.read_bytes()
+    raw = raw[:36] + b"data" + bytes(4) + raw[36:]
+    path.write_bytes(raw[:4] + (len(raw) - 8).to_bytes(4, "little") + raw[8:])
+
+
 def cut_short(path):
     wav(path, frames=4000)
     path.write_bytes(path.read_bytes()[:-3001])
@@ -90,10 +97,15 @@ def read_only(path):
     lambda path: wav(path, riff=100),
     lambda path: wav(path, riff=0xFFFFFFFF, data=0xFFFFFFFF),
     cut_short,
+    empty_data_before_the_samples,
+    lambda path: wav(path, frames=800, data=0, sample=0),
+    lambda path: wav(path, frames=0),
+    lambda path: wav(path, frames=800, data=400, sample=0),
     lambda path: wav(path, width=1),
     read_only,
     lambda path: path.write_bytes(b"")],
-    ids=["recorder-stopped", "riff-36", "riff-100", "streamed", "cut-short", "odd-without-pad",
+    ids=["recorder-stopped", "riff-36", "riff-100", "streamed", "cut-short", "two-data-chunks",
+         "data-0-silence", "no-samples", "data-a-quarter", "odd-without-pad",
          "read-only", "empty"])
 def test_write_tags_leaves_a_wav_it_cannot_tag_byte_for_byte(tmp_path, monkeypatch, make):
     path = tmp_path / "s.wav"

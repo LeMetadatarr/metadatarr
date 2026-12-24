@@ -770,11 +770,12 @@ def _check_riff(path: Path) -> None:
             fh.seek(position)
             chunk = fh.read(8)
             length = int.from_bytes(chunk[4:], "little")
-            # a recorder that stopped leaves an empty data chunk before its samples
-            empty_data = chunk[:4] == b"data" and not length and end < size
+            # an empty data chunk leaves its samples unread, and zero bytes read as
+            # empty chunks with no name
+            unreadable = (chunk[:4] == b"data" and not length) or not all(32 <= c < 127 for c in chunk[:4])
             position += 8 + length + (length & 1)
             # one byte over: a pad that the RIFF size does not count
-            fits = len(chunk) == 8 and not empty_data and position <= min(size, end + 1)
+            fits = len(chunk) == 8 and not unreadable and position <= min(size, end + 1)
     if not fits:
         raise ValueError("not a .wav whose sizes are right; nothing is written")
 
