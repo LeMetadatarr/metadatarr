@@ -5,10 +5,13 @@ search (``wbsearchentities``), the cross-reference claims of one entity
 (``haswbstatement``). No key is needed."""
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any, List, Optional, Tuple
 
 from metadatarr.transport import discard_cached, make_session, report_failure
+
+LOG = logging.getLogger("metadatarr.resolve.providers.wikidata")
 
 API = "https://www.wikidata.org/w/api.php"
 
@@ -86,6 +89,7 @@ class WikidataClient:
             if self.raise_errors:
                 raise
             report_failure(exc)
+            LOG.warning("wikidata %s failed: %s", params["action"], exc)
             return None
         return data
 

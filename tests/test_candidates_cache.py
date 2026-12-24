@@ -414,7 +414,7 @@ def test_wikidata_unknown_entity_is_an_answer(monkeypatch, tmp_path):
     assert sink == []
 
 
-def test_wikidata_keeps_the_good_hits_when_one_entity_request_fails(monkeypatch, tmp_path):
+def test_wikidata_keeps_the_good_hits_when_one_entity_request_fails(monkeypatch, tmp_path, caplog):
     from metadatarr.resolve import _cache
 
     now, broken = [1000.0], ["Q2"]
@@ -430,6 +430,7 @@ def test_wikidata_keeps_the_good_hits_when_one_entity_request_fails(monkeypatch,
 
     assert _qids(candidates(_signals(), sink=sink)) == ["Q1", "Q3"]
     assert [(e.provider, e.error_type) for e in sink] == [("wikidata", "ConnectionError")]
+    assert "wikidata wbgetentities failed: upstream is down" in caplog.text
 
     broken.clear()
     now[0] += _cache.FAILURE_TTL + 1
