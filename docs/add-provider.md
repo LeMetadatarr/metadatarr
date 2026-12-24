@@ -210,8 +210,7 @@ a non-`KNOWN_GENRES` genre string, so a stray literal fails CI.
   to pick across providers (namesake bands, ambiguous people). Default wraps
   `lookup()`. Let a failed search raise here. When a later request fails, pass
   the exception to `report_failure()` and return the other candidates. The
-  resolver records both in
-  `provider_errors`. It asks again on the next call after a raise, and after 60
+  resolver records both in `provider_errors`. It asks again on the next call after a raise, and after 60
   seconds for a reported failure.
 - `list_variants(external_ids, signals) -> List[ProviderEntity]`: return
   release/cut/edition entities when `signals.include_variants=True`. Default

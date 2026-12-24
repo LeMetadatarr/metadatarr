@@ -371,9 +371,9 @@ Two things to know about how it runs:
   cached too. A provider that raises is not cached: the next call asks it
   again. An answer of a provider that gave a failed request to `report_failure()`
   is kept for 60 seconds (`FAILURE_TTL`), with the failure in
-  `provider_errors`. The first call after that asks the provider again. Other entries have no expiry. They stay until the cache is full (1024
-  entries, least recently used first out), `cache().clear()` runs, or a call
-  inside `metadatarr.transport.bypass_cache()` replaces them. Inspect or clear
+  `provider_errors`. The first call after that asks the provider again. Other
+  entries have no expiry. They stay until the cache is full (1024 entries,
+  least recently used first out), `cache().clear()` runs, or a call inside `metadatarr.transport.bypass_cache()` replaces them. Inspect or clear
   the cache via `metadatarr.resolve._cache.cache()`.
 
   ```python
@@ -399,8 +399,7 @@ returned. Each swallowed failure is also recorded structurally on
 
 Inspect it to tell "no match" apart from "the lookup broke" — a populated
 `provider_errors` list means that a request failed or that an upstream response
-changed shape.
-The list is always present; it is empty when every provider either matched or
+changed shape. The list is always present; it is empty when every provider either matched or
 returned nothing cleanly. One exception: a provider with weak evidence that
 `resolve()` did not wait for, because a catalogue match was accepted, is not in
 the list; an `INFO` line names it.
