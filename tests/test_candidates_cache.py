@@ -389,7 +389,6 @@ def _qids(matches):
     return sorted(m.external_ids.wikidata for m in matches)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="metadatarr#180")
 def test_wikidata_error_body_is_a_failure_and_not_cached(monkeypatch, tmp_path):
     errors = [LAGGED]
     _wikidata_over_http(monkeypatch, tmp_path,
@@ -415,7 +414,6 @@ def test_wikidata_unknown_entity_is_an_answer(monkeypatch, tmp_path):
     assert sink == []
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="metadatarr#181")
 def test_wikidata_keeps_the_good_hits_when_one_entity_request_fails(monkeypatch, tmp_path):
     from metadatarr.resolve import _cache
 

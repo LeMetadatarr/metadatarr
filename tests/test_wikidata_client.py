@@ -8,6 +8,8 @@ from metadatarr.resolve.providers._wikidata_client import WikidataClient, Wikida
 
 
 class _Response:
+    url = "https://www.wikidata.org/w/api.php"
+
     def __init__(self, payload=None, status=200, bad_json=False):
         self._payload, self.status_code, self._bad_json = payload, status, bad_json
 
@@ -30,6 +32,9 @@ class _Session:
     def get(self, url, params=None, timeout=None):
         self.calls.append(params)
         return self.responses.pop(0)
+
+    def get_adapter(self, url):
+        return None  # no disk cache
 
 
 def _client(*responses) -> WikidataClient:
@@ -93,6 +98,7 @@ def test_missing_entity_has_only_its_id():
 @pytest.mark.parametrize("response", [
     _Response(bad_json=True), _Response({"entities": {"Q1": {"claims": {"P345": _claim("tt1")}}}}, status=500), _Response([1, 2]), _Response({}),
     _Response({"entities": []}), _Response(None),
+    _Response({"error": {"code": "readonly", "info": "The wiki is read-only."}}),
 ])
 def test_bad_answers_give_none(response):
     assert _client(response).get_external_ids("Q1") is None

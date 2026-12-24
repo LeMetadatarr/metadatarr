@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, List, Optional, Tuple
 
-from metadatarr.transport import make_session, report_failure
+from metadatarr.transport import discard_cached, make_session, report_failure
 
 API = "https://www.wikidata.org/w/api.php"
 
@@ -54,6 +54,10 @@ class WikidataIds:
     goodreads: Optional[str] = None
 
 
+class WikidataError(RuntimeError):
+    """The error that Wikidata names in the body of an answer."""
+
+
 class WikidataClient:
     #: Raise a failed request instead of answering as if nothing was found.
     raise_errors = False
@@ -63,18 +67,27 @@ class WikidataClient:
         self._session.headers["Accept"] = "application/json"
 
     def _get(self, **params: Any) -> Optional[dict]:
-        """The decoded JSON object. A transport, status or decoding failure
-        raises when ``raise_errors`` is set, else gives ``None``."""
+        """The decoded JSON object. A transport, status or decoding failure and
+        an ``error`` in the body raise when ``raise_errors`` is set, else give
+        ``None``. An unknown entity is an answer, not a failure."""
+        r = None
         try:
             r = self._session.get(API, params=params, timeout=20)
             r.raise_for_status()
             data = r.json()
+            if not isinstance(data, dict):
+                raise WikidataError("the answer is not a JSON object")
+            error = data.get("error")  # sent with status 200
+            if error and error.get("code") != "no-such-entity":
+                raise WikidataError(f"{error.get('code')}: {error.get('info')}")
         except Exception as exc:
+            if r is not None:
+                discard_cached(self._session, r)
             if self.raise_errors:
                 raise
             report_failure(exc)
             return None
-        return data if isinstance(data, dict) else None
+        return data
 
     def search(self, title: str, language: str = "en", limit: int = 5) -> List[SearchHit]:
         if not title:

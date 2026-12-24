@@ -315,9 +315,11 @@ Default `lookup_candidates` wraps `lookup`. Built-in overrides:
 | `wikidata` | 3 | one search + one entity fetch per candidate |
 | `metal_archives` | 5 | a single song search returns all candidates |
 
-The built-in overrides raise when the upstream fails, so an outage appears in
+The built-in overrides raise when the search fails, so an outage appears in
 [`provider_errors`](#provider-errors--resultprovider_errors) and the next call
-tries again.
+tries again. When only an entity fetch of `wikidata` fails, the answer keeps the
+other candidates. The failure is in `provider_errors`, and the provider is asked
+again after 60 seconds.
 
 Providers without an override still emit a single candidate (their
 `lookup()` result) and participate in confidence ordering normally.
