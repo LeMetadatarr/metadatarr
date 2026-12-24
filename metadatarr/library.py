@@ -726,6 +726,7 @@ class TagResult:
 # which have no reserved iTunes atom.
 _MP4_ATOM_MAP = {"title": "\xa9nam", "artist": "\xa9ART", "date": "\xa9day",
                  "genre": "\xa9gen", "album": "\xa9alb"}
+_ID3_FRAMES = {"title": "TIT2", "artist": "TPE1", "date": "TDRC", "genre": "TCON", "album": "TALB"}
 
 
 def _tags_backup(path: Path) -> Path:
@@ -754,6 +755,30 @@ def _backup_tags_sidecar(path: Path, tags: Dict[str, Any]) -> None:
         LOG.warning("write-tags: failed to write backup sidecar for %s: %s", path, exc)
 
 
+def _check_riff(path: Path) -> None:
+    """Raise ``ValueError`` for a RIFF file whose sizes are wrong: writing tags
+    into it moves or cuts audio. A file that is not RIFF passes."""
+    size = path.stat().st_size
+    with path.open("rb") as fh:
+        head = fh.read(12)
+        if head[:4] != b"RIFF":  # an MP3 stream named .wav, for example
+            return
+        end = 8 + int.from_bytes(head[4:8], "little")
+        fits = head[8:] == b"WAVE" and end <= size
+        position = 12
+        while fits and position < end:
+            fh.seek(position)
+            chunk = fh.read(8)
+            length = int.from_bytes(chunk[4:], "little")
+            # a recorder that stopped leaves an empty data chunk before its samples
+            empty_data = chunk[:4] == b"data" and not length and end < size
+            position += 8 + length + (length & 1)
+            # one byte over: a pad that the RIFF size does not count
+            fits = len(chunk) == 8 and not empty_data and position <= min(size, end + 1)
+    if not fits:
+        raise ValueError("not a .wav whose sizes are right; nothing is written")
+
+
 def _write_music_tags(path: Path, *, fields: Dict[str, str],
                       isrc: Optional[str], mb_recording_id: Optional[str],
                       backup_tags: bool) -> None:
@@ -767,6 +792,8 @@ def _write_music_tags(path: Path, *, fields: Dict[str, str],
     tag block.
     """
     ext = path.suffix.lower()
+    if ext == ".wav":
+        _check_riff(path)
 
     if ext == ".mp3":
         from mutagen.easyid3 import EasyID3
@@ -818,12 +845,22 @@ def _write_music_tags(path: Path, *, fields: Dict[str, str],
         audio.add_tags()
     if backup_tags:
         _backup_tags_sidecar(path, dict(audio))
-    for key, value in fields.items():
-        audio[key] = value
-    if isrc:
-        audio["isrc"] = isrc
-    if mb_recording_id:
-        audio["musicbrainz_trackid"] = mb_recording_id
+    from mutagen import id3
+
+    if isinstance(audio.tags, id3.ID3):  # a .wav holds ID3 frames, which have no easy names
+        for key, value in fields.items():
+            audio.tags.add(getattr(id3, _ID3_FRAMES[key])(encoding=3, text=[value]))
+        if isrc:
+            audio.tags.add(id3.TSRC(encoding=3, text=[isrc]))
+        if mb_recording_id:
+            audio.tags.add(id3.UFID(owner="http://musicbrainz.org", data=mb_recording_id.encode("utf-8")))
+    else:
+        for key, value in fields.items():
+            audio[key] = value
+        if isrc:
+            audio["isrc"] = isrc
+        if mb_recording_id:
+            audio["musicbrainz_trackid"] = mb_recording_id
     audio.save()
 
 
