@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.16a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.16a1) (2026-12-24)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.15a1...1.0.16a1)
+
+**Merged pull requests:**
+
+- docs: rename, date and tag rules of the library command [\#178](https://github.com/LeMetadatarr/metadatarr/pull/178) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- fix: keep both numbers of a double episode and skip a file that is gone [\#176](https://github.com/LeMetadatarr/metadatarr/pull/176) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.15a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.15a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.14a1...1.0.15a1)
@@ -360,17 +369,9 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.20.1a1...0.21.0a1)
 
-**Merged pull requests:**
-
-- feat: load providers from installed plugin packages [\#68](https://github.com/LeMetadatarr/metadatarr/pull/68) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.20.1a1](https://github.com/LeMetadatarr/metadatarr/tree/0.20.1a1) (2026-10-09)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.20.0a2...0.20.1a1)
-
-**Merged pull requests:**
-
-- fix: the resolver consults only providers whose routing matches [\#69](https://github.com/LeMetadatarr/metadatarr/pull/69) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.20.0a2](https://github.com/LeMetadatarr/metadatarr/tree/0.20.0a2) (2026-10-09)
 
@@ -383,10 +384,6 @@
 ## [0.20.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.20.0a1) (2026-10-09)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.19.2a1...0.20.0a1)
-
-**Merged pull requests:**
-
-- feat: add GET /stats endpoint [\#67](https://github.com/LeMetadatarr/metadatarr/pull/67) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.19.2a1](https://github.com/LeMetadatarr/metadatarr/tree/0.19.2a1) (2026-10-09)
 
