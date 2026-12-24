@@ -531,7 +531,8 @@ def extract_signals(file: LocalMediaFile, *, probe: bool = True) -> Signals:
                     f"{stem[:cross.start()]}S{int(cross[1]):02d}E{cross[2]}{stem[cross.end():]}{file.path.suffix}")
                 parsed = _guessit_video_signals(single) or _parse_video_filename(single.stem)
                 if signals.medium != MediaType.EPISODIC_SERIES:  # read as a film
-                    signals = parsed
+                    # text after a leading number is no title, so the old one stays
+                    signals = parsed.model_copy(update={"title": (cross.start() and parsed.title) or signals.title})
                 # no year from the name: it can be the air year, and the search drops the show for it
                 signals = signals.model_copy(update={"season": int(cross[1]), "episode": int(cross[2])})
             if _DATED_NAME_RE.search(stem):  # guessit: a film, when it has a year too
@@ -750,7 +751,6 @@ class TagResult:
 # which have no reserved iTunes atom.
 _MP4_ATOM_MAP = {"title": "\xa9nam", "artist": "\xa9ART", "date": "\xa9day",
                  "genre": "\xa9gen", "album": "\xa9alb"}
-_ID3_FRAMES = {"title": "TIT2", "artist": "TPE1", "date": "TDRC", "genre": "TCON", "album": "TALB"}
 
 
 def _tags_backup(path: Path) -> Path:
@@ -779,25 +779,6 @@ def _backup_tags_sidecar(path: Path, tags: Dict[str, Any]) -> None:
         LOG.warning("write-tags: failed to write backup sidecar for %s: %s", path, exc)
 
 
-def _check_riff(path: Path) -> None:
-    """Raise ``ValueError`` unless the RIFF file and each of its chunks, with
-    padding, end inside *path*. Writing tags into any other ``.wav`` moves audio."""
-    size = path.stat().st_size
-    with path.open("rb") as fh:
-        head = fh.read(12)
-        end = 8 + int.from_bytes(head[4:8], "little")
-        fits = head[:4] == b"RIFF" and head[8:] == b"WAVE" and end <= size
-        position = 12
-        while fits and position < end:
-            fh.seek(position)
-            chunk = fh.read(8)
-            position += 8 + int.from_bytes(chunk[4:], "little")
-            position += position & 1
-            fits = len(chunk) == 8 and position <= size
-    if not fits:
-        raise ValueError("not a .wav whose chunk sizes fit the file; nothing is written")
-
-
 def _write_music_tags(path: Path, *, fields: Dict[str, str],
                       isrc: Optional[str], mb_recording_id: Optional[str],
                       backup_tags: bool) -> None:
@@ -811,8 +792,6 @@ def _write_music_tags(path: Path, *, fields: Dict[str, str],
     tag block.
     """
     ext = path.suffix.lower()
-    if ext == ".wav":
-        _check_riff(path)
 
     if ext == ".mp3":
         from mutagen.easyid3 import EasyID3
@@ -864,22 +843,12 @@ def _write_music_tags(path: Path, *, fields: Dict[str, str],
         audio.add_tags()
     if backup_tags:
         _backup_tags_sidecar(path, dict(audio))
-    from mutagen import id3
-
-    if isinstance(audio.tags, id3.ID3):  # a .wav holds ID3 frames, which have no easy names
-        for key, value in fields.items():
-            audio.tags.add(getattr(id3, _ID3_FRAMES[key])(encoding=3, text=[value]))
-        if isrc:
-            audio.tags.add(id3.TSRC(encoding=3, text=[isrc]))
-        if mb_recording_id:
-            audio.tags.add(id3.UFID(owner="http://musicbrainz.org", data=mb_recording_id.encode("utf-8")))
-    else:
-        for key, value in fields.items():
-            audio[key] = value
-        if isrc:
-            audio["isrc"] = isrc
-        if mb_recording_id:
-            audio["musicbrainz_trackid"] = mb_recording_id
+    for key, value in fields.items():
+        audio[key] = value
+    if isrc:
+        audio["isrc"] = isrc
+    if mb_recording_id:
+        audio["musicbrainz_trackid"] = mb_recording_id
     audio.save()
 
 
@@ -1059,7 +1028,8 @@ def _plan_rename_target(*, path: Path, signals: Signals, media_kind: str,
     if pattern and signals.year is None and _cross_double(path.stem):
         # no search ran (the name holds an id): {year} comes from the name itself
         year = _guessit.guessit(path.name).get("year") if _guessit else _parse_video_filename(path.stem).year
-        named = signals.model_copy(update={"year": year})
+        if isinstance(year, int):  # guessit gives a list for two years
+            named = signals.model_copy(update={"year": year})
     new_name = build_rename_target(
         signals=named, media_kind=media_kind, external_ids=external_ids,
         ext=path.suffix, pattern=pattern, number=number,

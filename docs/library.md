@@ -154,9 +154,7 @@ metadatarr tag-library --path /media/Movies --undo-rename
 `--write-tags` writes the title, artist, date, genre, album, ISRC and MusicBrainz
 id that it knows into the tags of a matched music file. This changes the file and
 replaces the old values of these tags. It works for `.mp3`, `.flac`, `.m4a`,
-`.ogg`, `.opus` and `.wav` files. A `.wav` file holds them as ID3 frames, and a `.wav`
-whose chunk sizes do not fit the file reports an error and stays as it is. An
-`.aac` file reports an error.
+`.ogg` and `.opus` files. An `.aac` file reports an error.
 `--backup-tags` saves the old tags to `<file>.origtags.json` before the first
 change. With `--rename`, that file moves with the media file, and
 `--undo-rename` moves it back. The tags stay as written.

@@ -1,11 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Renames of a double episode are stable, tags of a .wav never move its audio, and a gone file gets no .nfo."""
-import hashlib
+"""Renames of a double episode are stable and a gone file gets no .nfo."""
 import os
-import wave
 from types import SimpleNamespace
 
-import mutagen
 import pytest
 from mediavocab import MediaType
 from mediavocab.models import ExternalIds
@@ -63,90 +60,6 @@ def test_the_title_of_a_double_episode_name_is_the_show(tmp_path, name):
 def test_numbers_that_do_not_count_up_are_no_double_episode(tmp_path, name):
     signals = library.extract_signals(library.LocalMediaFile(path=tmp_path / name, kind="video"), probe=False)
     assert signals.medium == MediaType.MOVIE
-
-
-# -- .wav ----------------------------------------------------------------------
-
-IDS = {"isrc": "GBAAA9900001", "musicbrainz_recording": "abc-123"}
-
-
-def silence(path, width=2, frames=801):
-    with wave.open(str(path), "wb") as audio:
-        audio.setnchannels(1)
-        audio.setsampwidth(width)
-        audio.setframerate(8000)
-        audio.writeframes(b"\x01" * width * frames)
-
-
-def write_tags(monkeypatch, path):
-    resolve_to(monkeypatch, SimpleNamespace(model_dump=lambda: dict(IDS)),
-               title="Windowlicker", artist="Aphex Twin", year=1999, medium=MediaType.MUSIC)
-    return library.tag_file(library.LocalMediaFile(path=path, kind="music"), write_nfo=False,
-                            write_tags=True, backup_tags=True)
-
-
-def audio_of(path):
-    """A checksum of the samples."""
-    with wave.open(str(path), "rb") as audio:
-        return hashlib.sha1(audio.readframes(audio.getnframes())).hexdigest()
-
-
-@pytest.mark.parametrize("name, width, frames, tail", [
-    ("s.wav", 2, 800, b""), ("s.WAV", 2, 800, b""), ("s.wav", 1, 800, b""), ("s.wav", 2, 800, b"TRAILING")])
-def test_write_tags_writes_id3_frames_and_keeps_the_audio(tmp_path, monkeypatch, name, width, frames, tail):
-    path = tmp_path / name
-    silence(path, width, frames)
-    path.write_bytes(path.read_bytes() + tail)
-    before = audio_of(path)
-
-    result = write_tags(monkeypatch, path)
-
-    assert result.tags_written == "written", result.tags_note
-    tags = mutagen.File(path).tags
-    assert (tags["TIT2"].text, tags["TPE1"].text) == (["Windowlicker"], ["Aphex Twin"])
-    assert str(tags["TDRC"].text[0]) == "1999"
-    assert tags["TSRC"].text == ["GBAAA9900001"]
-    assert tags["UFID:http://musicbrainz.org"].data == b"abc-123"
-    assert audio_of(path) == before
-    assert (tmp_path / (name + ".origtags.json")).exists()
-
-
-def cut_short(path):
-    silence(path, frames=4000)
-    path.write_bytes(path.read_bytes()[:-3001])
-
-
-def streamed(path):
-    silence(path)
-    data = path.read_bytes()
-    path.write_bytes(data[:4] + b"\xff\xff\xff\xff" + data[8:40] + b"\xff\xff\xff\xff" + data[44:])
-
-
-def odd_without_pad(path):
-    silence(path, width=1, frames=801)
-
-
-def read_only(path):
-    silence(path)
-    path.chmod(0o444)
-
-
-def mp3_stream(path):
-    path.write_bytes((b"\xff\xfb\x90\x64" + bytes(413)) * 20)  # MPEG-1 layer III frames
-
-
-@pytest.mark.parametrize("make", [
-    cut_short, streamed, odd_without_pad, read_only, lambda path: path.write_bytes(b""), mp3_stream],
-    ids=["cut-short", "streamed", "odd-without-pad", "read-only", "empty", "mp3-stream"])
-def test_write_tags_leaves_a_wav_it_cannot_tag_byte_for_byte(tmp_path, monkeypatch, make):
-    path = tmp_path / "s.wav"
-    make(path)
-    before = hashlib.sha1(path.read_bytes()).hexdigest()
-
-    result = write_tags(monkeypatch, path)
-
-    assert result.tags_written == "error"
-    assert hashlib.sha1(path.read_bytes()).hexdigest() == before
 
 
 # -- gone files and dead links -------------------------------------------------
@@ -215,3 +128,37 @@ def test_the_year_of_a_renamed_double_episode_stays_over_three_runs(tmp_path, mo
     path.write_bytes(b"")
     pattern = "{title} ({year}) {{tmdb-{id}}} - {season}x{episode}"
     assert renames(path, pattern) == ["Dark (2017) {tmdb-456} - 01x02-E03.mkv"] * 3
+
+
+@pytest.mark.parametrize("name", ["01x02E04.mkv", "01x02E04 {tmdb-70523}.mkv"])
+def test_a_name_that_is_only_a_double_number_gets_its_nfo(tmp_path, monkeypatch, name):
+    resolve_to(monkeypatch, ExternalIds())
+    path = tmp_path / name
+    path.write_bytes(b"")
+
+    result = library.tag_file(library.LocalMediaFile(path=path, kind="video"))
+
+    assert result.action == "wrote" and result.nfo_path.exists()
+
+
+def test_two_years_in_a_double_episode_name_write_no_list(tmp_path, monkeypatch):
+    resolve_to(monkeypatch, ExternalIds())
+    path = tmp_path / "Dark (2017) {tmdb-70523} - 01x02-E03 (2019).mkv"
+    path.write_bytes(b"")
+
+    result = library.tag_file(library.LocalMediaFile(path=path, kind="video"), write_nfo=False,
+                              rename=True, rename_pattern="{title} ({year}) {season}x{episode}")
+
+    assert result.renamed_to.name == "Dark () 01x02-E03.mkv"
+
+
+@pytest.mark.parametrize("source, names", [
+    ("4x04E10 {tmdb-70523}.mkv", ["4x04E10 () {tmdb-70523} - 04x04E10.mkv"] * 3),
+    # with a year and an id it is the name of a film first; the numbers come at the second run
+    ("12x12E14 (2015) {tmdb-70523}.mkv", ["12x12E14 (2015) {tmdb-70523} - x.mkv"]
+     + ["12x12E14 (2015) {tmdb-70523} - 12x12E14.mkv"] * 2)])
+def test_a_name_that_starts_with_the_number_keeps_its_title_over_three_runs(tmp_path, monkeypatch, source, names):
+    resolve_to(monkeypatch, ExternalIds())
+    path = tmp_path / source
+    path.write_bytes(b"")
+    assert renames(path, "{title} ({year}) {{tmdb-{id}}} - {season}x{episode}") == names
