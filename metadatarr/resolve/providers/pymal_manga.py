@@ -1,8 +1,10 @@
-"""pymal manga provider — direct MyAnimeList scraper with ARM cross-reference bridge.
+"""pymal manga provider — direct MyAnimeList scraper.
 
-Provides title search for manga returning ``mal_id`` + ARM cross-references,
+Provides title search for manga returning ``mal_id``,
 and ``enrich_full()`` fetching the full detail page with entity relations
-populated (``mal_person_id`` for authors).
+populated (``mal_person_id`` for authors). The ids of other sites are not
+available: the ARM service maps anime only, and MyAnimeList numbers anime and
+manga separately.
 """
 from __future__ import annotations
 
@@ -15,8 +17,6 @@ from mediavocab.taxonomy import GENRE_MANGA
 from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
 from metadatarr.resolve.providers._pymal_common import (
     LOG,
-    _arm_enrich,
-    _arm_enrich_any,
     _pymal_client_factory,
     _manga_card_to_match,
     _relations_from_manga,
@@ -52,13 +52,6 @@ class PymalMangaProvider(ScraperBackedProvider):
         top = sorted(results[:10], key=lambda c: c.members or 0, reverse=True)[:5]
         return [_manga_card_to_match(c) for c in top]
 
-    def enrich(self, external_ids: ExternalIds) -> Optional[ExternalIds]:
-        arm_ids = _arm_enrich_any(external_ids)
-        if not any([arm_ids.mal_id, arm_ids.anilist_id, arm_ids.anidb_id,
-                    arm_ids.imdb, arm_ids.tmdb_tv, arm_ids.tvdb]):
-            return None
-        return arm_ids.merge(external_ids)
-
     def enrich_full(self, mal_id: int) -> Optional[ProviderMatch]:
         try:
             import pymal as _pymal
@@ -68,14 +61,13 @@ class PymalMangaProvider(ScraperBackedProvider):
             LOG.warning("pymal_manga enrich_full failed: %s", exc)
             return None
 
-        arm_ids = _arm_enrich(mal_id)
         extra: dict = {}
         if manga.english_title:
             extra["title_english"] = manga.english_title
         if manga.japanese_title:
             extra["title_japanese"] = manga.japanese_title
 
-        base_ids = ExternalIds(mal_id=mal_id, extra=extra).merge(arm_ids)
+        base_ids = ExternalIds(mal_id=mal_id, extra=extra)
 
         return ProviderMatch(
             provider=self.name,
