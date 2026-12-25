@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.3a1](https://github.com/LeMetadatarr/metadatarr/tree/1.1.3a1) (2026-12-25)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.1.2a1...1.1.3a1)
+
+**Merged pull requests:**
+
+- fix: refuse a costly wrong body early and speed up mappings of many ids [\#216](https://github.com/LeMetadatarr/metadatarr/pull/216) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.1.2a1](https://github.com/LeMetadatarr/metadatarr/tree/1.1.2a1) (2026-12-25)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.1.1a1...1.1.2a1)
@@ -385,10 +393,6 @@
 ## [0.25.2a1](https://github.com/LeMetadatarr/metadatarr/tree/0.25.2a1) (2026-10-21)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.25.1a1...0.25.2a1)
-
-**Merged pull requests:**
-
-- fix: validate musicbrainz ids as UUIDs before they reach a URL path [\#92](https://github.com/LeMetadatarr/metadatarr/pull/92) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.25.1a1](https://github.com/LeMetadatarr/metadatarr/tree/0.25.1a1) (2026-10-21)
 
