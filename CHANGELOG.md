@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.18a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.18a1) (2026-12-25)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.17a1...1.0.18a1)
+
+**Merged pull requests:**
+
+- fix: refuse a wrong id from a person and never identify anyone by it [\#191](https://github.com/LeMetadatarr/metadatarr/pull/191) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.17a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.17a1) (2026-12-24)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.16a1...1.0.17a1)
