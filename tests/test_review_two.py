@@ -154,9 +154,8 @@ def test_two_years_in_a_double_episode_name_write_no_list(tmp_path, monkeypatch)
 
 @pytest.mark.parametrize("source, names", [
     ("4x04E10 {tmdb-70523}.mkv", ["4x04E10 () {tmdb-70523} - 04x04E10.mkv"] * 3),
-    # with a year and an id it is the name of a film first; the numbers come at the second run
-    ("12x12E14 (2015) {tmdb-70523}.mkv", ["12x12E14 (2015) {tmdb-70523} - x.mkv"]
-     + ["12x12E14 (2015) {tmdb-70523} - 12x12E14.mkv"] * 2)])
+    # with a year and an id it reads as a film, and the new name as an episode: left alone
+    ("12x12E14 (2015) {tmdb-70523}.mkv", ["12x12E14 (2015) {tmdb-70523}.mkv"] * 3)])
 def test_a_name_that_starts_with_the_number_keeps_its_title_over_three_runs(tmp_path, monkeypatch, source, names):
     resolve_to(monkeypatch, ExternalIds())
     path = tmp_path / source

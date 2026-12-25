@@ -71,7 +71,7 @@ def _rename(tmp_path, monkeypatch, name, pattern):
         "R", (), {"signals": signals, "external_ids": _Ids(), "provider_errors": []})())
     (tmp_path / name).write_text("x")
     [result] = library.tag_library(str(tmp_path), rename=True, rename_pattern=pattern)
-    return result.renamed_to.name
+    return result.renamed_to.name if result.renamed_to else name
 
 
 @pytest.mark.parametrize("name, renamed", [

@@ -127,8 +127,23 @@ no date is not renamed. The command reports it as `skipped-no-number`.
 
 In a pattern, `{episode}` of a double episode is `01-E02`, so
 `{season}x{episode}` gives `01x01-E02`. A later run reads that name back with
-both numbers when a small `x` stands directly between the numbers and the season
-has one or two digits.
+both numbers. It also reads `01X01-E02`, `01 x 01-E02` and
+`Season 01 Episode 01-E02`.
+
+A second run keeps the name that the first run gave. Before a move, the command
+reads the new name as the next run reads it. When that run would give another
+name, the file stays. The command reports `skipped-unstable` with the file, the
+first name and the second name. These are examples:
+
+- A pattern has `{season}x{episode}` and the file is a film.
+- A pattern has `E{episode}` without the season, and the file is a double
+  episode.
+- A pattern has `{season}{episode}` and the file is a double episode.
+
+`--rename-unstable` (`rename_unstable=True` in Python) does such a rename one
+time. A later run can then change the name again and lose a fact, such as the
+second episode number. When the search gives no year for an episode, `{year}` is
+the year in the file name.
 
 A move does not overwrite a file. A dry run shows `skipped-exists` for a second
 file with the same target. A move does not work across filesystems. The `.nfo`

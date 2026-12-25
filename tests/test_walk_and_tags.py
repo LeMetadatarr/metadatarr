@@ -31,7 +31,7 @@ def _match(monkeypatch, **updates):
 def test_a_file_moved_into_a_folder_that_exists_is_met_once(tmp_path, monkeypatch, pattern):
     (tmp_path / "Heat (1995)").mkdir()
     (tmp_path / "Heat.1995.mkv").write_text("x")
-    _match(monkeypatch)
+    _match(monkeypatch, title="Heat", year=1995)
     [result] = library.tag_library(str(tmp_path), rename=True, rename_folder=True, rename_pattern=pattern)
     assert result.rename_action == "renamed"
     assert [p.name for p in tmp_path.rglob("*.mkv")] == [result.renamed_to.name]
