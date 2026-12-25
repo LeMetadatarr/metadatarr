@@ -76,3 +76,30 @@ def test_the_sidecar_index_holds_no_value_that_is_no_id():
         imdb_person="N/A", extra={"tmdb_person": "N/A", "bandcamp_band_id": "123"}))
     index = build_index(EntitySidecar(entities={"a": record}))
     assert list(index.by_external_id) == [("actor", "bandcamp_band_id", "123")]
+
+
+def test_a_number_under_a_text_field_identifies():
+    ids = ExternalIds(extra={"soundcloud_user_id": 44345})
+    one = allocate_entity_id(EntityRole.ARTIST, name="DJ One", external_ids=ids)
+    other = allocate_entity_id(EntityRole.ARTIST, name="DJ One Official",
+                               external_ids=ExternalIds(soundcloud_user_id="44345"))
+    assert one == other
+    record = EntityRecord(id="a", role=EntityRole.ARTIST, name="DJ One", external_ids=ids)
+    index = build_index(EntitySidecar(entities={"a": record}))
+    assert list(index.by_external_id) == [("artist", "soundcloud_user_id", "44345")]
+
+
+@pytest.mark.parametrize("value", [float("nan"), {"a": 1}])
+def test_what_is_no_number_and_no_text_is_no_id(value):
+    ids = ExternalIds(extra={"imdb_person": value})
+    assert (allocate_entity_id(EntityRole.ACTOR, name="Ann", external_ids=ids)
+            == allocate_entity_id(EntityRole.ACTOR, name="Ann"))
+
+
+def test_a_typed_placeholder_is_not_looked_up():
+    assert _probe(ExternalIds(wikidata="N/A", imdb_person="nm1")) == {"imdb_person": "nm1"}
+
+
+def test_a_candidate_shows_no_bad_value():
+    ids = ExternalIds(imdb="tt1", extra={"tvdb": "abc", "wikidata": "N/A", "bandcamp_band_id": "123"})
+    assert flat_ids(ids) == {"imdb": "tt1", "bandcamp_band_id": "123"}
