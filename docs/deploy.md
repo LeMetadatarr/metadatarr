@@ -114,7 +114,7 @@ Every row of a request with a `kind` carries the search-candidate fields:
 
 For a media kind the rows are the providers' matches (`signals`,
 `external_ids`, `relations`, `variants`) with those fields added. `ids`
-flattens `external_ids`, its `extra` keys included. A request without `kind`
+flattens `external_ids`, plus each scalar `extra` entry that fits its field. A request without `kind`
 answers exactly as before. Rows are ranked by `confidence`.
 
 Lookup responses carry an `ETag` and `Cache-Control: max-age` equal to the

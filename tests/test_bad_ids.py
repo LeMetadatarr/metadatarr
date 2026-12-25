@@ -103,3 +103,8 @@ def test_a_typed_placeholder_is_not_looked_up():
 def test_a_candidate_shows_no_bad_value():
     ids = ExternalIds(imdb="tt1", extra={"tvdb": "abc", "wikidata": "N/A", "bandcamp_band_id": "123"})
     assert flat_ids(ids) == {"imdb": "tt1", "bandcamp_band_id": "123"}
+
+
+def test_a_candidate_keeps_what_is_no_id_field():
+    ids = ExternalIds(extra={"title_english": "Unknown", "episode_count": 0, "tvdb": "abc"})
+    assert flat_ids(ids) == {"title_english": "Unknown", "episode_count": "0"}
