@@ -75,6 +75,25 @@ more aggressively `consolidate()` can reject mismatches.
 `EPISODIC_SERIES` is a series on demand. `TV` is a live broadcast, as `RADIO` is.
 `MUSIC_VIDEO` is a concert film or music video.
 
+### Country values
+
+A country comes from a request, from the web form or from a provider. `mediavocab`
+4 reads it into `Signals.country` as follows:
+
+| Input | `country` |
+|---|---|
+| `GB`, `UK`, `United Kingdom` | `GB` |
+| `Deutschland` | `DE` |
+| `USSR` | `USSR`, the former country stays as text |
+| `Europe`, `XW` | empty, and a warning goes to the log |
+
+An empty country does not narrow a search and does not show in a result. An
+earlier `mediavocab` keeps each value as text, so `Europe` in a request drops a
+match that says `GB`.
+
+`media-archivist` in the same environment as `mediavocab` 4 must be 0.32.5a1 or
+later.
+
 #### VariantKind
 
 `VariantKind` comes from `mediavocab`: `THEATRICAL`, `DIRECTORS`, `EXTENDED`,
