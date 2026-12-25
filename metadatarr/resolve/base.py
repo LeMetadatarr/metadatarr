@@ -442,21 +442,23 @@ _CASELESS_IDS = ("imdb", "musicbrainz", "isbn", "derived_from_imdb", "wikidata",
 
 
 def _ids_by_kind(external_ids: ExternalIds) -> Dict[str, str]:
-    """The IDs by kind: the typed fields, and the ``extra`` entries named as IDs."""
+    """The IDs by kind: the typed fields, and the ``extra`` entries named as IDs.
+    A placeholder is no ID, so it does not hide the alias of its field."""
     ids = {_ID_ALIASES.get(k, k): v for k, v in external_ids.extra.items()
            if k.endswith(("_id", "_uri")) and is_id(k, v)}
-    ids.update(external_ids.model_dump(exclude_none=True, exclude={"extra"}))
-    return {k: str(v) for k, v in ids.items() if not is_placeholder(v)}
+    typed = external_ids.model_dump(exclude_none=True, exclude={"extra"})
+    ids.update((k, v) for k, v in typed.items() if not is_placeholder(v))
+    return {k: str(v) for k, v in ids.items()}
 
 
 def _held(external_ids: ExternalIds, kind: str) -> Optional[str]:
-    """The value of *kind* as *external_ids* holds it, the typed field first.
-    It can be a placeholder."""
+    """The value of *kind* as *external_ids* holds it: the typed field, else
+    its ``extra`` keys. A placeholder only when there is nothing else."""
     typed = external_ids.model_dump(exclude_none=True, exclude={"extra"})
-    if kind in typed:
-        return str(typed[kind])
     keys = (kind, *(alias for alias, name in _ID_ALIASES.items() if name == kind))
-    return next((str(external_ids.extra[k]) for k in keys if k in external_ids.extra), None)
+    values = [str(typed[kind])] if kind in typed else []
+    values += [str(external_ids.extra[k]) for k in keys if k in external_ids.extra]
+    return next((v for v in values if not is_placeholder(v)), values[0] if values else None)
 
 
 def _same(kind: str, value: str) -> str:

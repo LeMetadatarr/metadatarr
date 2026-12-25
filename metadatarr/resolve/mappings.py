@@ -180,9 +180,11 @@ class MappingStore:
         self._entries: List[MappingEntry] = []
         # (role, key, normalised_value) -> entry
         self._index: Dict[Tuple[EntityRole, str, str], MappingEntry] = {}
+        self._kinds: Set[str] = set()  # the keys that the index has
 
     def add(self, entry: MappingEntry) -> None:
         """Add an entry and index all its identifiers."""
+        self._kinds.update(entry.identifiers)
         # Check for overlap with existing entries — if any identifier already
         # points to an entry of the same role, merge rather than duplicate.
         existing: Optional[MappingEntry] = None
@@ -218,6 +220,11 @@ class MappingStore:
                 return entry
         return None
 
+    def _indexed(self, ids: Dict[str, str]) -> Dict[str, str]:
+        """The part of *ids* that an entry can match. A caller can send very
+        many other keys, and each role would read them all."""
+        return {k: v for k, v in ids.items() if k in self._kinds}
+
     def apply(self, role: EntityRole,
               external_ids: ExternalIds,
               min_score: float = 0.0) -> ExternalIds:
@@ -243,11 +250,13 @@ class MappingStore:
         they are read again only after an entry matched.
         """
         probe = _probe(external_ids)
+        known = self._indexed(probe)
         for role in EntityRole:
-            entry = self.lookup(role, probe)
+            entry = self.lookup(role, known)
             if entry is not None:
                 external_ids = _fill(external_ids, probe, entry)
                 probe = _probe(external_ids)
+                known = self._indexed(probe)
         return external_ids
 
     def apply_overrides(self, external_ids: ExternalIds) -> ExternalIds:
@@ -259,8 +268,9 @@ class MappingStore:
         applied: set = set()
         while True:
             live = _probe(external_ids)
+            known = self._indexed(live)
             found = [self._index.get((role, key, _norm(value)))
-                     for role in EntityRole for key, value in live.items()]
+                     for role in EntityRole for key, value in known.items()]
             # stable: among equals, the order of the roles and the keys
             found.sort(key=lambda e: e is None or not any(
                 k in live and _norm(live[k]) != _norm(e.identifiers[k]) for k in e.overrides))

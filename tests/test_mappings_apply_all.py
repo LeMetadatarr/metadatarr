@@ -85,3 +85,15 @@ def test_consolidate_sees_mappings_added_and_dropped_at_runtime(monkeypatch):
     assert extra() == {"a": "1", "b": "2"}
     mappings.reload()
     assert extra() == {"a": "1"}
+
+
+@pytest.mark.parametrize("call", ["apply_all", "apply_overrides"])
+def test_ids_of_a_kind_that_no_entry_has_are_not_normalised(monkeypatch, call):
+    store = _store(*CHAIN)
+    calls = []
+    norm = mappings._norm
+    monkeypatch.setattr(mappings, "_norm", lambda value: calls.append(value) or norm(value))
+
+    getattr(store, call)(ExternalIds(extra={f"k{i}": "v" for i in range(1000)}))
+
+    assert calls == []

@@ -10,7 +10,8 @@ from __future__ import annotations
 from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from pydantic import (BaseModel, ConfigDict, FailFast, Field, PrivateAttr,
-                      ValidationError, create_model, model_validator)
+                      ValidationError, create_model, field_validator, model_validator)
+from pydantic_core import PydanticKnownError
 
 from mediavocab.models import ExternalIds
 from mediavocab.models.signals import Signals
@@ -19,9 +20,31 @@ from mediavocab.taxonomy.accessibility import AccessibilityKind
 from metadatarr.resolve.base import ResolveResult
 
 
-class BoundedSignals(Signals):
-    """``Signals`` whose lists stop at the first wrong element: a long wrong
-    list is one error, not one for each element."""
+# above this many unknown keys, a mapping is refused for the first one alone:
+# one error for each would take seconds for a large body
+MAX_UNKNOWN_KEYS = 1000
+
+
+def _first_unknown(data: Any, model: type) -> Any:
+    """*data*, with only the first unknown key of *model* when there are very many."""
+    if not isinstance(data, dict) or len(data) <= MAX_UNKNOWN_KEYS:
+        return data
+    unknown = [key for key in data if key not in model.model_fields]
+    if len(unknown) <= MAX_UNKNOWN_KEYS:
+        return data
+    return {k: v for k, v in data.items() if k in model.model_fields or k == unknown[0]}
+
+
+class _FewUnknown(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def _cut_unknown(cls, data: Any) -> Any:
+        return _first_unknown(data, cls)
+
+
+class BoundedSignals(_FewUnknown, Signals):
+    """``Signals`` that refuses a wrong body early: a list stops at its first
+    wrong element, and very many unknown keys are one error."""
 
     aka: Annotated[List[str], FailFast()] = Signals.model_fields["aka"]
     content_genres: Annotated[List[str], FailFast()] = Signals.model_fields["content_genres"]
@@ -55,6 +78,7 @@ class CandidatesRequest(ResolveRequest):
 
 
 MAX_BATCH_ITEMS = 100
+MAX_IDS = 20
 
 
 class IdResolveRequest(ResolveRequest):
@@ -63,11 +87,20 @@ class IdResolveRequest(ResolveRequest):
     ``kind`` names the item kind the ids belong to (``movie``, ``series``,
     ``album``, ...). Either a title or at least one id is required."""
 
-    ids: Dict[str, str] = Field(default_factory=dict, max_length=20)
+    ids: Dict[str, str] = Field(default_factory=dict, max_length=MAX_IDS)
     kind: Optional[str] = Field(default=None, max_length=32)
 
+    @field_validator("ids", mode="before")
+    @classmethod
+    def _count_ids(cls, ids: Any) -> Any:
+        # pydantic counts only after it has checked each entry
+        if isinstance(ids, dict) and len(ids) > MAX_IDS:
+            raise PydanticKnownError("too_long", {
+                "field_type": "Dictionary", "max_length": MAX_IDS, "actual_length": len(ids)})
+        return ids
 
-class BatchResolveRequest(BaseModel):
+
+class BatchResolveRequest(_FewUnknown):
     """Up to :data:`MAX_BATCH_ITEMS` signal bags, each resolved on its own.
 
     Items are validated one by one, so a malformed item becomes an error in
@@ -95,7 +128,7 @@ class BatchResolveResponse(BaseModel):
     results: List[BatchItemResult]
 
 
-class VideoIdentifyRequest(BaseModel):
+class VideoIdentifyRequest(_FewUnknown):
     """A video file described by its name, as a client sees it.
 
     Only the final path component of ``filename`` is used; the server never
@@ -148,8 +181,12 @@ class EnrichRequest(BaseModel):
     @model_validator(mode="wrap")
     @classmethod
     def _check_ids(cls, data: Any, handler: Any) -> "EnrichRequest":
-        body = handler(data)
+        data = _first_unknown(data, cls)
         ids = data.get("external_ids") if isinstance(data, dict) else None
+        if isinstance(ids, dict):
+            ids = _first_unknown(ids, ExternalIds)
+            data = {**data, "external_ids": ids}
+        body = handler(data)
         if isinstance(ids, dict):
             try:
                 _TypedIds.model_validate(ids)

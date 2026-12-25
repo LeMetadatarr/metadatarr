@@ -132,13 +132,17 @@ A request that does not fit the fields of a route gets `422`. `detail` is
 mostly a list, and each entry has `type`, `loc` (where the value is) and `msg`.
 The list does not repeat a value that you sent, but `loc` names an unknown key.
 It has at most 20 entries, and `errors_omitted` then says how many more there
-are. A list field stops at its first wrong element, so it gives one entry.
+are. A list field stops at its first wrong element, so it gives one entry. So
+does an object with more than 1000 unknown keys, and an `ids` object with more
+than 20 entries.
 
 Some checks give `detail` as one string, for example a wrong hint in
 `/identify/video`, a wrong medium in `/enrich` and a wrong value on
 `GET /api/v1/resolve`. The string can name an unknown hint, and it repeats a
-wrong medium of `/enrich`. It names at most 20 errors and ends with the number
-of the others, and so does the `error` of a batch item.
+wrong medium of `/enrich`. A string of validation errors names at most 20 and
+ends with the number of the others, and so does the `error` of a batch item.
+The list of unknown hint names is cut at 200 characters and does not give the
+number of the others.
 
 A `msg`, a `message` or a part of `loc` longer than 200 characters is cut. The
 text that lists the valid values of a field, such as `medium`, is not cut.
