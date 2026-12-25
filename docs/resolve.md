@@ -492,7 +492,7 @@ print(result.external_ids.tmdb_movie)
 
 | Field | Type | Description |
 |---|---|---|
-| `conflicts` | `List[ResolutionConflict]` | Per-drop diagnostic: which provider clashed, with what, on which fields |
+| `conflicts` | `List[ResolutionConflict]` | Which provider clashed, with what, on which fields: one entry for each dropped match, and one for each provider whose external ID was not used |
 | `relations` | `Dict[EntityRole, List[ProviderEntity]]` | Contribution entities collected from accepted matches |
 | `variants` | `List[ProviderEntity]` | Release-variant entities, populated only when `signals.include_variants=True` |
 
@@ -558,6 +558,20 @@ for diag in result.conflicts:
 `diag.against` is `"local"` when the match conflicted with the input
 signals, otherwise the name of the previously-accepted provider that
 anchored the consensus.
+
+Two accepted matches can agree on their signals and give different external
+IDs. The result keeps the ID of the match that came first, and `conflicts`
+has an entry for the other provider. Each of its fields has the name
+`external_ids[<kind>]`, with the kept value in `ours` and the other value in
+`theirs`, and `against` names the provider of the kept value. The match stays
+in `accepted`.
+
+- The comparison reads the typed fields of `ExternalIds`, and the `extra` keys
+  that end in `_id` or `_uri`. It does not read other `extra` keys, such as
+  URLs and titles.
+- Only the first accepted match of each provider is compared. A later
+  candidate of one provider is another item.
+- A mapping override can replace the kept value in `external_ids`.
 
 ---
 

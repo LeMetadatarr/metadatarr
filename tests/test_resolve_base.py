@@ -113,6 +113,44 @@ def test_consolidate_emits_conflict_diagnostics_against_anchor():
     assert drop_diag and drop_diag[0].against == "prov_a"
 
 
+def _vote(provider, confidence, imdb, **extra):
+    return ProviderMatch(
+        provider=provider,
+        confidence=confidence,
+        signals=Signals(title="Inception", year=2010, medium=MediaType.MOVIE),
+        external_ids=ExternalIds(imdb=imdb, extra=extra),
+    )
+
+
+def test_consolidate_reports_an_id_that_two_providers_give_differently():
+    local = Signals(title="Inception", medium=MediaType.MOVIE)
+    result = consolidate([
+        _vote("prov_a", 0.9, "tt0000001", bandcamp_album_id="1", title_native="A"),
+        _vote("prov_b", 0.5, "tt0000002", bandcamp_album_id="2", title_native="B"),
+    ], local=local)
+    assert result.external_ids.imdb == "tt0000001"
+    assert result.external_ids.extra["bandcamp_album_id"] == "1"
+    assert result.signals is not None and not result.dropped
+    assert [m.provider for m in result.accepted] == ["prov_a", "prov_b"]
+    [diag] = result.conflicts
+    assert (diag.provider, diag.against) == ("prov_b", "prov_a")
+    assert {(f.signal, f.ours, f.theirs) for f in diag.fields} == {
+        ("external_ids[imdb]", "tt0000001", "tt0000002"),
+        ("external_ids[bandcamp_album_id]", "1", "2"),
+    }
+
+
+def test_consolidate_reports_no_id_conflict_within_one_provider():
+    local = Signals(title="Inception", medium=MediaType.MOVIE)
+    result = consolidate([
+        _vote("prov_a", 0.9, "tt0000001"),
+        _vote("prov_b", 0.8, "tt0000001"),
+        _vote("prov_a", 0.5, "tt0000002"),
+        _vote("prov_b", 0.4, "tt0000003"),
+    ], local=local)
+    assert result.conflicts == []
+
+
 def test_external_ids_merge_first_writer_wins_extra():
     """`extra` keys from the higher-precedence source survive a later merge."""
     strong = ExternalIds(extra={"k": "from-strong"})
