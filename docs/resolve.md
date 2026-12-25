@@ -75,7 +75,7 @@ more aggressively `consolidate()` can reject mismatches.
 `EPISODIC_SERIES` is a series on demand. `TV` is a live broadcast, as `RADIO` is.
 `MUSIC_VIDEO` is a concert film or music video.
 
-### Country values
+#### Country values
 
 A country comes from a request, from the web form or from a provider. `mediavocab`
 4 reads it into `Signals.country` as follows:
@@ -87,7 +87,8 @@ A country comes from a request, from the web form or from a provider. `mediavoca
 | `USSR` | `USSR`, the former country stays as text |
 | `Europe`, `XW` | empty, and a warning goes to the log |
 
-An empty country does not narrow a search and does not show in a result. An
+The warning comes once for each spelling of a value in a process. An empty
+country does not narrow a search and does not show in a result. An
 earlier `mediavocab` keeps each value as text, so `Europe` in a request drops a
 match that says `GB`.
 
