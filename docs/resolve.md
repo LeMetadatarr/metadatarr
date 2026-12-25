@@ -492,7 +492,7 @@ print(result.external_ids.tmdb_movie)
 
 | Field | Type | Description |
 |---|---|---|
-| `conflicts` | `List[ResolutionConflict]` | Which provider clashed, with what, on which fields: one entry for each dropped match, and one for each provider whose external ID was not used |
+| `conflicts` | `List[ResolutionConflict]` | Which provider clashed, with what, on which fields: one entry for each dropped match, and entries for each provider that gives an external ID other than the one in the result |
 | `relations` | `Dict[EntityRole, List[ProviderEntity]]` | Contribution entities collected from accepted matches |
 | `variants` | `List[ProviderEntity]` | Release-variant entities, populated only when `signals.include_variants=True` |
 
@@ -560,18 +560,23 @@ signals, otherwise the name of the previously-accepted provider that
 anchored the consensus.
 
 Two accepted matches can agree on their signals and give different external
-IDs. The result keeps the ID of the match that came first, and `conflicts`
-has an entry for the other provider. Each of its fields has the name
-`external_ids[<kind>]`, with the kept value in `ours` and the other value in
-`theirs`, and `against` names the provider of the kept value. The match stays
-in `accepted`.
+IDs. `conflicts` then has entries for each provider that gives an ID other than
+the one in the result. Each of its fields has the name `external_ids[<kind>]`,
+with the value of the result in `ours` and the other value in `theirs`.
+`against` names another provider that gave the value in the result, or
+`mappings` when a mapping override gave it. The match stays in `accepted`.
 
 - The comparison reads the typed fields of `ExternalIds`, and the `extra` keys
   that end in `_id` or `_uri`. It does not read other `extra` keys, such as
-  URLs and titles.
-- Only the first accepted match of each provider is compared. A later
-  candidate of one provider is another item.
-- A mapping override can replace the kept value in `external_ids`.
+  URLs and titles. The `extra` keys `tvdb_id` and `tvmaze_id` have the kind of
+  the fields `tvdb` and `tvmaze`.
+- The comparison ignores outer spaces. It ignores case only for IMDb,
+  MusicBrainz, Wikidata, ISBN, Open Library and Audible IDs.
+- A placeholder, such as `n/a`, is no ID. `ours` can be a placeholder, when the
+  result holds one and providers give at least two different IDs.
+- A provider is judged by its first accepted match that gives the kind. A later
+  candidate of the same provider is another item. When only that candidate gave
+  the value in the result, the provider has no entry against itself.
 
 ---
 

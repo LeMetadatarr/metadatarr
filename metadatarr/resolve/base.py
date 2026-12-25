@@ -31,6 +31,7 @@ from metadatarr.resolve.entities import (
     _normalize_name,
     allocate_entity_id,
     is_id,
+    is_placeholder,
 )
 from mediavocab.models import ExternalIds
 from metadatarr.resolve.mappings import apply_all_mappings, get_store
@@ -133,7 +134,8 @@ class ResolutionConflict(BaseModel):
     against: str
     """``"local"`` if the disagreement was with the input signals. For signals,
     otherwise the provider that anchored the result; for an external ID, the
-    provider that gave the value that stays."""
+    provider that gave the value that stays, or ``"mappings"`` if a mapping
+    override gave it."""
     fields: List[SignalConflict] = Field(default_factory=list)
     """The entries of :func:`signals.compare`, or one ``external_ids[<kind>]``
     entry for each differing ID."""
@@ -433,11 +435,71 @@ def _aggregate_relations(
     return out
 
 
+# ``extra`` keys that providers give for the kind of a typed field
+_ID_ALIASES = {"tvdb_id": "tvdb", "tvmaze_id": "tvmaze"}
+# kinds in which case means nothing; other IDs can be base62 or base64
+_CASELESS_IDS = ("imdb", "musicbrainz", "isbn", "derived_from_imdb", "wikidata", "olid", "audible_asin")
+
+
 def _ids_by_kind(external_ids: ExternalIds) -> Dict[str, str]:
     """The IDs by kind: the typed fields, and the ``extra`` entries named as IDs."""
-    ids = {k: v for k, v in external_ids.extra.items() if k.endswith(("_id", "_uri")) and is_id(k, v)}
+    ids = {_ID_ALIASES.get(k, k): v for k, v in external_ids.extra.items()
+           if k.endswith(("_id", "_uri")) and is_id(k, v)}
     ids.update(external_ids.model_dump(exclude_none=True, exclude={"extra"}))
-    return {k: str(v) for k, v in ids.items() if v != ""}
+    return {k: str(v) for k, v in ids.items() if not is_placeholder(v)}
+
+
+def _held(external_ids: ExternalIds, kind: str) -> Optional[str]:
+    """The value of *kind* as *external_ids* holds it, the typed field first.
+    It can be a placeholder."""
+    typed = external_ids.model_dump(exclude_none=True, exclude={"extra"})
+    if kind in typed:
+        return str(typed[kind])
+    keys = (kind, *(alias for alias, name in _ID_ALIASES.items() if name == kind))
+    return next((str(external_ids.extra[k]) for k in keys if k in external_ids.extra), None)
+
+
+def _same(kind: str, value: str) -> str:
+    """The form of an ID in which two values are compared."""
+    value = value.strip()
+    return value.casefold() if kind.startswith(_CASELESS_IDS) else value
+
+
+def _id_conflicts(accepted: List[ProviderMatch], mapped: List[ExternalIds],
+                  result: ExternalIds) -> List[ResolutionConflict]:
+    """Entries for each provider whose ID is not the one in *result*. When
+    that one is a placeholder or no match holds it, only for a kind of which
+    the providers give at least two IDs."""
+    # a later candidate of one provider is another item, not a second opinion
+    judged: Dict[str, Dict[str, str]] = {}
+    for match, ids in zip(accepted, mapped):
+        for kind, value in _ids_by_kind(ids).items():
+            judged.setdefault(match.provider, {}).setdefault(kind, value)
+    given: Dict[str, Set[str]] = {}
+    for ids in judged.values():
+        for kind, value in ids.items():
+            given.setdefault(kind, set()).add(_same(kind, value))
+
+    conflicts: List[ResolutionConflict] = []
+    for provider, ids in judged.items():
+        differs: Dict[str, List[SignalConflict]] = {}
+        for kind, value in ids.items():
+            held = _held(result, kind)
+            if _same(kind, value) == _same(kind, held):
+                continue
+            holders = [match.provider for match, other in zip(accepted, mapped)
+                       if (theirs := _held(other, kind)) is not None
+                       and _same(kind, theirs) == _same(kind, held)]
+            if (is_placeholder(held) or not holders) and len(given[kind]) < 2:
+                continue
+            source = next((name for name in holders if name != provider),
+                          None if holders else "mappings")
+            if source is not None:  # else only a later candidate of this provider
+                differs.setdefault(source, []).append(
+                    SignalConflict(signal=f"external_ids[{kind}]", ours=held, theirs=value))
+        conflicts.extend(ResolutionConflict(provider=provider, against=source, fields=fields)
+                         for source, fields in differs.items())
+    return conflicts
 
 
 def consolidate(matches: List[ProviderMatch], local: Signals) -> ResolveResult:
@@ -460,8 +522,7 @@ def consolidate(matches: List[ProviderMatch], local: Signals) -> ResolveResult:
     conflicts: List[ResolutionConflict] = []
     conflict_found = False
     anchor_provider: Optional[str] = None
-    kept: Dict[str, Tuple[str, str]] = {}  # ID kind: the value that stays, its provider
-    voted: Set[str] = set()
+    mapped: List[ExternalIds] = []  # of each accepted match
 
     # Stable sort by confidence descending — when two matches tie we keep
     # the original input order so callers retain a predictable result.
@@ -489,28 +550,15 @@ def consolidate(matches: List[ProviderMatch], local: Signals) -> ResolveResult:
             ))
             continue
         consolidated = merged(consolidated, m.signals)
-        mapped = apply_all_mappings(m.external_ids)
-        ids = _ids_by_kind(mapped)
-        # a later candidate of one provider is another item, not a second opinion
-        if m.provider not in voted:
-            voted.add(m.provider)
-            differs: Dict[str, List[SignalConflict]] = {}
-            for kind, value in ids.items():
-                held, source = kept.get(kind, (value, m.provider))
-                if held != value:
-                    differs.setdefault(source, []).append(
-                        SignalConflict(signal=f"external_ids[{kind}]", ours=held, theirs=value))
-            conflicts.extend(ResolutionConflict(provider=m.provider, against=source, fields=fields)
-                             for source, fields in differs.items())
-        for kind, value in ids.items():
-            kept.setdefault(kind, (value, m.provider))
-        external = external.merge(mapped)
+        mapped.append(apply_all_mappings(m.external_ids))
+        external = external.merge(mapped[-1])
         accepted.append(m)
         if anchor_provider is None:
             anchor_provider = m.provider
 
     # an override also wins over an identifier that an earlier match brought
     external = get_store().apply_overrides(external)
+    conflicts.extend(_id_conflicts(accepted, mapped, external))
 
     return ResolveResult(
         signals=None if conflict_found else consolidated,
