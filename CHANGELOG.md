@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.21a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.21a1) (2026-12-25)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.20a2...1.0.21a1)
+
+**Merged pull requests:**
+
+- fix: cap the body of each POST request [\#205](https://github.com/LeMetadatarr/metadatarr/pull/205) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.20a2](https://github.com/LeMetadatarr/metadatarr/tree/1.0.20a2) (2026-12-25)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.20a1...1.0.20a2)
@@ -385,10 +393,6 @@
 ## [0.23.2a1](https://github.com/LeMetadatarr/metadatarr/tree/0.23.2a1) (2026-10-14)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.23.1a1...0.23.2a1)
-
-**Merged pull requests:**
-
-- fix\(resolve\): accept LibriVox matches whose title carries a subtitle [\#84](https://github.com/LeMetadatarr/metadatarr/pull/84) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.23.1a1](https://github.com/LeMetadatarr/metadatarr/tree/0.23.1a1) (2026-10-14)
 
