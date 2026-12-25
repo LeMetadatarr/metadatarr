@@ -73,6 +73,7 @@ from metadatarr.server.models import (
     BatchItemResult,
     BatchResolveRequest,
     BatchResolveResponse,
+    BoundedSignals,
     CandidatesRequest,
     EnrichRequest,
     HealthResponse,
@@ -229,6 +230,8 @@ def _charge_batch(request: Request, items: int) -> None:
 
 def _error(status: int, error: str, **fields: Any) -> JSONResponse:
     """A JSON error answer that clients and intermediaries must not cache."""
+    if "message" in fields:
+        fields["message"] = _short(fields["message"])
     return JSONResponse(_finite(jsonable_encoder({"error": error, **fields})), status_code=status,
                         headers={"Cache-Control": "no-store"})
 
@@ -238,11 +241,32 @@ def _catalog_max_age() -> int:
     return int(store.ttl) if store.max_entries > 0 else 0
 
 
+# A request can hold a million wrong values, or one of megabytes: a refusal
+# names the first errors and cuts each text that can hold input.
+MAX_ERRORS = 20
+MAX_ERROR_TEXT = 200
+
+
+def _short(value: Any) -> Any:
+    if isinstance(value, str) and len(value) > MAX_ERROR_TEXT:
+        return value[:MAX_ERROR_TEXT - 3] + "..."
+    return value
+
+
+def _short_msg(error: Dict[str, Any], text: str) -> str:
+    """The text of an ``enum`` error lists the valid values and holds nothing
+    that the sender wrote, so it stays whole."""
+    return text if error["type"] == "enum" else _short(text)
+
+
 def _validation_message(exc: ValidationError) -> str:
+    errors = exc.errors(include_url=False, include_context=False, include_input=False)
     parts = []
-    for err in exc.errors():
+    for err in errors[:MAX_ERRORS]:
         loc = ".".join(str(p) for p in err.get("loc", ())) or "item"
-        parts.append(f"{loc}: {err.get('msg')}")
+        parts.append(_short_msg(err, f"{loc}: {err['msg']}"))
+    if len(errors) > MAX_ERRORS:
+        parts.append(f"and {len(errors) - MAX_ERRORS} more")
     return "; ".join(parts)
 
 
@@ -365,10 +389,12 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
                 return _error(501, "not supported", provider=None,
                               message=f"no available provider looks up {', '.join(out.unsupported)} ids")
             if out.errors and not out.providers:
-                return _error(502, "upstream failed", errors=out.errors, unsupported=out.unsupported)
-            return _error(404, "not found", errors=out.errors, unsupported=out.unsupported)
+                return _error(502, "upstream failed", errors=out.errors,
+                              unsupported=[_short(s) for s in out.unsupported])
+            return _error(404, "not found", errors=out.errors,
+                          unsupported=[_short(s) for s in out.unsupported])
         payload = {**jsonable_encoder(out.result), "match": out.match, "providers": out.providers,
-                   "errors": out.errors, "unsupported": out.unsupported}
+                   "errors": out.errors, "unsupported": [_short(s) for s in out.unsupported]}
         if out.origin is not None:
             payload["origin"] = out.origin
         return _cached_response(request, payload, config=config,
@@ -508,6 +534,7 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
 
         def _one(index: int, item: Dict[str, Any]) -> BatchItemResult:
             try:
+                BoundedSignals(**item)
                 signals = Signals(**item)
             except ValidationError as e:
                 return BatchItemResult(index=index, ok=False, error=_validation_message(e))
@@ -593,9 +620,10 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
         unknown = sorted(set(body.hints) - set(Signals.model_fields))
         if unknown:
             raise HTTPException(status_code=422,
-                                detail=f"unknown hint field(s): {', '.join(unknown)}")
+                                detail=_short(f"unknown hint field(s): {', '.join(unknown)}"))
         fields.update(body.hints)
         try:
+            BoundedSignals(**fields)
             signals = Signals(**fields)
         except ValidationError as e:
             raise HTTPException(status_code=422, detail=_validation_message(e)) from None
@@ -667,7 +695,7 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
         try:
             medium = MediaType(body.medium) if body.medium else None
         except ValueError as e:
-            raise HTTPException(status_code=422, detail=f"invalid medium: {e}") from None
+            raise HTTPException(status_code=422, detail=_short(f"invalid medium: {e}")) from None
         if body.bad_ids:
             raise RequestValidationError(body.bad_ids)
         extra = body.external_ids.extra or {}
@@ -703,8 +731,13 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
-        # Rejected inputs are echoed back; NaN/Infinity among them are not JSON.
-        return JSONResponse({"detail": _finite(jsonable_encoder(exc.errors()))}, status_code=422)
+        errors = exc.errors()
+        body: Dict[str, Any] = {"detail": [
+            {"type": e["type"], "loc": [_short(part) for part in e["loc"]],
+             "msg": _short_msg(e, e["msg"])} for e in errors[:MAX_ERRORS]]}
+        if len(errors) > MAX_ERRORS:
+            body["errors_omitted"] = len(errors) - MAX_ERRORS
+        return JSONResponse(body, status_code=422)
 
     app.include_router(shared, prefix=API_PREFIX)
     app.include_router(v1, prefix=API_PREFIX)

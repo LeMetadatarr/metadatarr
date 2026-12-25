@@ -64,6 +64,19 @@ def create_app(config=None):
 
     register_routes(app, templates, config)
     register_web(app, templates)
+    fastapi_schema = app.openapi
+
+    def openapi():
+        # FastAPI describes its own 422, which differs from ours
+        schema = fastapi_schema()
+        schemas = schema["components"]["schemas"]
+        for name in ("input", "ctx"):
+            schemas["ValidationError"]["properties"].pop(name, None)
+        schemas["HTTPValidationError"]["properties"]["errors_omitted"] = {
+            "type": "integer", "title": "Errors Omitted"}
+        return schema
+
+    app.openapi = openapi
     return app
 
 

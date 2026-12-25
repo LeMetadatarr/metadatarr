@@ -174,7 +174,8 @@ malformed question (an unknown kind, an empty value) is `422`
 TVDB, TVmaze, AniList, MAL, LibriVox or Apple id that is not a positive number
 in range, a season not named `<id>/<number>`, a malformed IMDb, MusicBrainz or
 Discogs id) is `422` `{"error": "invalid id",
-…}`, sent before any provider is asked.
+…}`, sent before any provider is asked. A `message` longer than 200 characters
+is cut.
 
 ## Failure isolation, timeouts and caching
 

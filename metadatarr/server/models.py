@@ -7,18 +7,29 @@ package), so the server's request/response shapes live here instead of a
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from pydantic import (BaseModel, ConfigDict, Field, PrivateAttr, ValidationError,
-                      create_model, model_validator)
+from pydantic import (BaseModel, ConfigDict, FailFast, Field, PrivateAttr,
+                      ValidationError, create_model, model_validator)
 
 from mediavocab.models import ExternalIds
 from mediavocab.models.signals import Signals
+from mediavocab.taxonomy.accessibility import AccessibilityKind
 
 from metadatarr.resolve.base import ResolveResult
 
 
-class ResolveRequest(Signals):
+class BoundedSignals(Signals):
+    """``Signals`` whose lists stop at the first wrong element: a long wrong
+    list is one error, not one for each element."""
+
+    aka: Annotated[List[str], FailFast()] = Signals.model_fields["aka"]
+    content_genres: Annotated[List[str], FailFast()] = Signals.model_fields["content_genres"]
+    accessibility: Annotated[List[AccessibilityKind], FailFast()] = (
+        Signals.model_fields["accessibility"])
+
+
+class ResolveRequest(BoundedSignals):
     """A :class:`~mediavocab.models.signals.Signals` bag posted as JSON.
 
     Identical fields to ``Signals`` — subclassed only so FastAPI can document
@@ -65,7 +76,7 @@ class BatchResolveRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    items: List[Dict[str, Any]] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
+    items: Annotated[List[Dict[str, Any]], FailFast()] = Field(min_length=1, max_length=MAX_BATCH_ITEMS)
     max_workers: int = Field(default=8, ge=1, le=32)
 
 
