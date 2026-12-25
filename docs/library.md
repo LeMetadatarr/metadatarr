@@ -131,8 +131,9 @@ both numbers. It also reads `01X01-E02`, `01 x 01-E02` and
 `Season 01 Episode 01-E02`.
 
 A second run keeps the name that the first run gave. Before a move, the command
-reads the new name as the next run reads it. When that run would give another
-name, the file stays. The command reports `skipped-unstable` with the file, the
+reads the new name as the next run reads it. When that run would give a name that
+differs only in punctuation, and keeps it after that, the command uses that name.
+When that run would give any other name, the file stays. The command reports `skipped-unstable` with the file, the
 first name and the second name. These are examples:
 
 - A pattern has `{season}x{episode}` and the file is a film.

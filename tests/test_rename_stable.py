@@ -140,6 +140,7 @@ def test_a_double_episode_of_a_pattern_is_read_back(tmp_path, pattern, name, exp
     ("Inception (2010).mkv", "{title} {season}x{episode} {{tmdb-{id}}}",
      "Inception x {tmdb-27205}.mkv", "Inception x x {tmdb-27205}.mkv"),
     ("Dark.S01E02E03.mkv", "{title} E{episode}", "Dark E02-E03.mkv", "Dark E.mkv"),
+    ("Dark.S01E01E02E03.mkv", "{title} {season}{episode}", "Dark 0101-E03.mkv", "Dark 0101E03.mkv"),
 ])
 def test_a_name_that_would_change_again_is_taken_only_on_request(tmp_path, name, pattern, first, second):
     names, results = _runs(tmp_path / "d", name, pattern, count=1)
@@ -147,10 +148,49 @@ def test_a_name_that_would_change_again_is_taken_only_on_request(tmp_path, name,
     assert results[0].rename_action == "skipped-unstable"
     assert results[0].renamed_to is None
     assert results[0].note.endswith(
-        f"not renamed: {name!r} would become {first!r}, and a second run would make {second!r} of it")
+        f"not renamed: {name!r} would become {first!r}, and a second run would make {second!r} of it; "
+        "change --rename-pattern, or use --rename-unstable")
     result = library.tag_file(library.LocalMediaFile(path=tmp_path / "d" / name, kind="video"),
                               rename=True, rename_pattern=pattern, write_nfo=False, rename_unstable=True)
     assert (result.rename_action, result.renamed_to.name) == ("renamed", first)
+
+
+@pytest.mark.parametrize("name", [
+    "Studio 60 Episode 02-E03.mkv", "Area 51 Episode 02-E03.mkv", "Class of 09 Episode 02-E03.mkv",
+    "Class of 1999 x 02-E03.mkv",
+])
+def test_a_number_that_ends_a_title_is_no_season(name):
+    signals = library.extract_signals(library.LocalMediaFile(path=Path(name), kind="video"), probe=False)
+    assert signals.season is None
+
+
+@pytest.mark.parametrize("name, pattern, expected", [
+    ("Dark 01x09E10.mkv", "{title} S{season}E{episode}", "Dark S01E09-E10.mkv"),
+    ("Dark 1x99E100.mkv", "{title} - s{season}e{episode}", "Dark - s01e99-E100.mkv"),
+])
+def test_a_second_name_that_differs_only_in_punctuation_is_taken(tmp_path, name, pattern, expected):
+    names, results = _runs(tmp_path / "d", name, pattern)
+    assert names == [name, expected, expected, expected]
+    assert [r.rename_action for r in results] == ["renamed"] * 3
+
+
+def test_the_check_reads_the_tags_of_a_file_once(tmp_path, monkeypatch):
+    monkeypatch.undo()
+    calls = []
+
+    def run(command, **_):
+        calls.append(command)
+        return SimpleNamespace(stdout='{"format": {"tags": {}}}')
+
+    monkeypatch.setattr(library, "resolve", _resolve)
+    monkeypatch.setattr(library, "enrich", lambda ids, **_: ids)
+    monkeypatch.setattr(library.shutil, "which", lambda name: "/usr/bin/ffprobe")
+    monkeypatch.setattr(library.subprocess, "run", run)
+    (tmp_path / "Dark.S01E01.mkv").write_text("x")
+    result = library.tag_file(library.LocalMediaFile(path=tmp_path / "Dark.S01E01.mkv", kind="video"),
+                              rename=True, write_nfo=False)
+    assert result.rename_action == "renamed"
+    assert len(calls) == 1
 
 
 def test_the_command_takes_the_option(tmp_path, capsys):

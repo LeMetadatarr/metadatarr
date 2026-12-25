@@ -47,6 +47,7 @@ import subprocess
 import threading
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Literal, Optional
 
@@ -290,6 +291,21 @@ _FFPROBE_TIMEOUT_S = 10
 
 
 def _ffprobe_tags(path: Path) -> Dict[str, Any]:
+    """The tags of *path*; those of the last file are kept, as one rename asks
+    for them several times."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return _run_ffprobe(path)
+    return _last_tags(path, stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=1)
+def _last_tags(path: Path, mtime_ns: int, size: int) -> Dict[str, Any]:
+    return _run_ffprobe(path)
+
+
+def _run_ffprobe(path: Path) -> Dict[str, Any]:
     """Read embedded container-format tags via ``ffprobe``, best-effort.
 
     Optional: only runs when ``ffprobe`` (shipped with ffmpeg, not a pip
@@ -409,10 +425,12 @@ _EPISODES_RE = re.compile(r"[Ss](\d{4}|\d{1,2})((?:[ ._-]?[EeXx]\d{1,3}|-\d{1,3}
 _YEAR_FIRST_RE = re.compile(r"(?<!\d)((?:19|20)\d\d)([ ._-]?)(\d\d)\2(\d\d)(?!\d)")
 _YEAR_LAST_RE = re.compile(r"(?<!\d)(\d\d)([ ._-])(\d\d)\2((?:19|20)\d\d)(?!\d)")
 # A double episode as a rename pattern writes it: 01x02-E03, 01X02-E03,
-# 01 x 02-E03, 2005x01-E02, Season 01 Episode 02-E03.
+# 01 x 02-E03, 2005x01-E02, Season 01 Episode 02-E03. A number that ends a
+# title stays one: "Episode" needs "Season", and a year before " x " is no season.
 _CROSS_DOUBLE_RE = re.compile(
-    r"(?<!\d)(?:Season (?=\d+ Episode ))?((?:19|20)\d\d|\d{1,2})(?:[xX]| x | Episode )"
-    r"(\d{2,3})((?:-?E\d{2,3})+)(?![0-9A-Za-z])")
+    r"(?<!\d)(?P<word>Season (?=\d+ Episode ))?(?P<season>(?:19|20)\d\d|\d{1,2})"
+    r"(?(word) Episode |(?:[xX]|(?<!\d{4}) x ))"
+    r"(?P<episode>\d{2,3})(?P<rest>(?:-?E\d{2,3})+)(?![0-9A-Za-z])")
 # The name says itself that a number of four digits is a season.
 _SEASON_MARKER_RE = re.compile(r"(?i)s\d{4}[ ._-]?e\d|(?:19|20)\d\dx\d{1,2}(?!\d)")
 
@@ -421,7 +439,7 @@ def _cross_double(stem: str) -> Optional["re.Match"]:
     """The double episode of a rename pattern in *stem*; its later numbers
     are all above the first, which keeps codec and release numbers out."""
     found = _CROSS_DOUBLE_RE.search(stem)
-    if found and all(int(n) > int(found[2]) for n in re.findall(r"\d+", found[3])):
+    if found and all(int(n) > int(found["episode"]) for n in re.findall(r"\d+", found["rest"])):
         return found
     return None
 
@@ -465,7 +483,7 @@ def _episode_number(path: Path, signals: Signals) -> Optional[str]:
         return own["number"]
     cross = _cross_double(path.stem)  # guessit drops the later numbers
     if cross:
-        return f"S{int(cross[1]):02d}E{cross[2]}{cross[3]}"
+        return f"S{int(cross['season']):02d}E{cross['episode']}{cross['rest']}"
     guess: Dict[str, Any] = {}
     if _guessit is not None:
         try:
@@ -531,13 +549,14 @@ def extract_signals(file: LocalMediaFile, *, probe: bool = True) -> Signals:
             if cross:
                 # the same name with its first number as S01E02, which guessit reads
                 single = file.path.with_name(
-                    f"{stem[:cross.start()]}S{int(cross[1]):02d}E{cross[2]}{stem[cross.end():]}{file.path.suffix}")
+                    f"{stem[:cross.start()]}S{int(cross['season']):02d}E{cross['episode']}"
+                    f"{stem[cross.end():]}{file.path.suffix}")
                 parsed = _guessit_video_signals(single) or _parse_video_filename(single.stem)
                 if signals.medium != MediaType.EPISODIC_SERIES:  # read as a film
                     # text after a leading number is no title, so the old one stays
                     signals = parsed.model_copy(update={"title": (cross.start() and parsed.title) or signals.title})
                 # no year from the name: it can be the air year, and the search drops the show for it
-                signals = signals.model_copy(update={"season": int(cross[1]), "episode": int(cross[2])})
+                signals = signals.model_copy(update={"season": int(cross["season"]), "episode": int(cross["episode"])})
             if _DATED_NAME_RE.search(stem):  # guessit: a film, when it has a year too
                 signals = signals.model_copy(update={"medium": MediaType.EPISODIC_SERIES})
         return _apply_ffprobe_overrides(signals, file.path) if probe else signals
@@ -1195,18 +1214,26 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
     )
 
     # already correctly named/placed — nothing to move.
+    if target != path and not rename_unstable:
+        rerun = partial(
+            _second_run_target, path=path, signals=signals, external_ids=external_ids,
+            pattern=rename_pattern, folderize=rename_folder, min_confidence=min_confidence)
+        second = rerun(target=target)
+        if second != target:
+            # taken in its place when only punctuation differs and it still marks
+            # the episode, so nothing is lost
+            if (not _EPISODES_RE.search(second.name)
+                    or re.sub(r"[\W_]", "", str(second)) != re.sub(r"[\W_]", "", str(target))
+                    or rerun(target=second) != second):
+                later = second.name if second.parent == target.parent else str(second)
+                return "skipped-unstable", None, (
+                    f"{path.name!r} would become {target.name!r}, and a second run would make "
+                    f"{later!r} of it; change --rename-pattern, or use --rename-unstable")
+            target = second
+
+    # already correctly named/placed — nothing to move.
     if target == path:
         return ("would-rename" if dry_run else "renamed"), target, ""
-
-    if not rename_unstable:
-        second = _second_run_target(
-            path=path, target=target, signals=signals, external_ids=external_ids,
-            pattern=rename_pattern, folderize=rename_folder, min_confidence=min_confidence)
-        if second != target:
-            later = second.name if second.parent == target.parent else str(second)
-            return "skipped-unstable", None, (
-                f"{path.name!r} would become {target.name!r}, "
-                f"and a second run would make {later!r} of it")
 
     planned = {} if planned is None else planned
     target_exists = planned.get(target)  # None: no planned move touches the name
