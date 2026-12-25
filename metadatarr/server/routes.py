@@ -253,12 +253,18 @@ def _short(value: Any) -> Any:
     return value
 
 
+def _short_msg(error: Dict[str, Any], text: str) -> str:
+    """The text of an ``enum`` error lists the valid values and holds nothing
+    that the sender wrote, so it stays whole."""
+    return text if error["type"] == "enum" else _short(text)
+
+
 def _validation_message(exc: ValidationError) -> str:
-    errors = exc.errors()
+    errors = exc.errors(include_url=False, include_context=False, include_input=False)
     parts = []
     for err in errors[:MAX_ERRORS]:
         loc = ".".join(str(p) for p in err.get("loc", ())) or "item"
-        parts.append(_short(f"{loc}: {err.get('msg')}"))
+        parts.append(_short_msg(err, f"{loc}: {err['msg']}"))
     if len(errors) > MAX_ERRORS:
         parts.append(f"and {len(errors) - MAX_ERRORS} more")
     return "; ".join(parts)
@@ -728,7 +734,7 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
         errors = exc.errors()
         body: Dict[str, Any] = {"detail": [
             {"type": e["type"], "loc": [_short(part) for part in e["loc"]],
-             "msg": _short(e["msg"])} for e in errors[:MAX_ERRORS]]}
+             "msg": _short_msg(e, e["msg"])} for e in errors[:MAX_ERRORS]]}
         if len(errors) > MAX_ERRORS:
             body["errors_omitted"] = len(errors) - MAX_ERRORS
         return JSONResponse(body, status_code=422)

@@ -6,6 +6,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient  # noqa: E402
+from mediavocab import MediaType  # noqa: E402
 
 from metadatarr.resolve import base as resolve_base  # noqa: E402
 from metadatarr.server.app import create_app  # noqa: E402
@@ -104,3 +105,22 @@ def test_a_long_id_scheme_is_cut_in_the_answer(client, extra):
 
     assert r.status_code == (200 if extra else 501)
     assert len(r.content) < 10_000
+
+
+@pytest.mark.parametrize("path, body, message", [
+    ("/resolve", {"medium": "film"}, lambda a: a["detail"][0]["msg"]),
+    ("/api/v1/resolve/batch", {"items": [{"medium": "film"}]}, lambda a: a["results"][0]["error"]),
+    ("/api/v1/identify/video", {"filename": "a.mkv", "hints": {"medium": "film"}},
+     lambda a: a["detail"]),
+])
+def test_a_wrong_medium_names_every_valid_one(client, path, body, message):
+    text = message(client.post(path, json=body).json())
+
+    assert [m.value for m in MediaType if f"'{m.value}'" not in text] == []
+
+
+def test_the_schema_of_a_422_is_the_answer(client):
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+
+    assert sorted(schemas["ValidationError"]["properties"]) == ["loc", "msg", "type"]
+    assert schemas["HTTPValidationError"]["properties"]["errors_omitted"]["type"] == "integer"
