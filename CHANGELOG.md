@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.20a2](https://github.com/LeMetadatarr/metadatarr/tree/1.0.20a2) (2026-12-25)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.20a1...1.0.20a2)
+
+**Merged pull requests:**
+
+- docs: keep the Signals sections together and test the source format [\#201](https://github.com/LeMetadatarr/metadatarr/pull/201) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.20a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.20a1) (2026-12-25)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.19a2...1.0.20a1)
@@ -385,10 +393,6 @@
 ## [0.23.1a1](https://github.com/LeMetadatarr/metadatarr/tree/0.23.1a1) (2026-10-14)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.23.0a1...0.23.1a1)
-
-**Merged pull requests:**
-
-- fix\(resolve\): send AniList, Jikan, Apple Podcasts and LibriVox requests through the shared transport [\#82](https://github.com/LeMetadatarr/metadatarr/pull/82) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.23.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.23.0a1) (2026-10-14)
 
