@@ -668,6 +668,8 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
             medium = MediaType(body.medium) if body.medium else None
         except ValueError as e:
             raise HTTPException(status_code=422, detail=f"invalid medium: {e}") from None
+        if body.bad_ids:
+            raise RequestValidationError(body.bad_ids)
         extra = body.external_ids.extra or {}
         try:
             if extra.get("dvdcompare_url") not in (None, ""):

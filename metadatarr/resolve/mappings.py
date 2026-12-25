@@ -47,7 +47,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import urlsplit
 
-from metadatarr.resolve.entities import EntityRole
+from metadatarr.resolve.entities import EntityRole, is_id, is_placeholder
 from mediavocab.models import ExternalIds
 
 LOG = logging.getLogger("metadatarr.resolve.mappings")
@@ -149,9 +149,11 @@ def _probe(external_ids: ExternalIds) -> Dict[str, str]:
     probe: Dict[str, str] = {}
     for fname in sorted(_FIRST_CLASS):  # a set: its order changes between starts
         val = getattr(external_ids, fname, None)
-        if val is not None:
+        if val is not None and not is_placeholder(val):
             probe[fname] = str(val)
-    probe.update((k, v) for k, v in external_ids.extra.items() if isinstance(v, str))
+    for key, value in external_ids.extra.items():
+        if isinstance(value, str) and is_id(key, value):
+            probe.setdefault(key, value)  # the typed field wins
     return probe
 
 

@@ -11,6 +11,8 @@ from typing import Dict, Optional
 
 from mediavocab.models import ExternalIds
 
+from metadatarr.resolve.entities import is_id
+
 SERIES_KINDS = {"series", "season", "episode"}
 
 _FIELD = {"imdb": "imdb", "tvdb": "tvdb", "tvmaze": "tvmaze", "trakt": "trakt_id", "wikidata": "wikidata",
@@ -75,6 +77,6 @@ def person_ids(native: ExternalIds) -> Dict[str, str]:
     out: Dict[str, str] = {}
     for name, scheme in PERSON_FIELD_SCHEME.items():
         value = getattr(native, name, None)
-        if value not in (None, ""):
+        if value is not None and is_id(name, value):
             out.setdefault(scheme, str(value))
     return out

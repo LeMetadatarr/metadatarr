@@ -23,7 +23,7 @@ import hashlib
 import re
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -177,8 +177,37 @@ def _normalize_name(name: str) -> str:
     return " ".join(words.split()) or name.strip()
 
 
+# what a source writes when it has no id
+_NO_ID = {"", "-", "0", "n/a", "na", "nan", "none", "null", "unknown"}
+
+
+def is_placeholder(value: Any) -> bool:
+    """True for what a source writes when it has no id."""
+    return str(value).strip().lower() in _NO_ID
+
+
+def is_id(key: str, value: Any) -> bool:
+    """True if *value* can identify something: no placeholder, and, when *key*
+    is a field of :class:`ExternalIds`, a value of its type."""
+    if is_placeholder(value):
+        return False
+    if key == "extra" or key not in ExternalIds.model_fields:
+        return True
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        value = str(value)  # a text field takes a number too
+    try:
+        return getattr(ExternalIds(**{key: value}), key) is not None
+    except ValueError:
+        return False
+
+
 def _dominant_external_id(ext: ExternalIds, role: EntityRole) -> Optional[str]:
     """Return the most stable external id we know for ``role``."""
+    # a typed field has its type already, so only a placeholder can spoil it
+    drop = {k: None for k, v in vars(ext).items() if isinstance(v, str) and is_placeholder(v)}
+    extra = {k: v for k, v in ext.extra.items() if is_id(k, v)}
+    if drop or len(extra) != len(ext.extra):
+        ext = ext.model_copy(update={**drop, "extra": extra})
 
     def _int(v: Optional[int]) -> Optional[str]:
         return str(v) if v else None
