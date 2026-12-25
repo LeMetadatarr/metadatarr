@@ -23,7 +23,7 @@ import hashlib
 import re
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -177,8 +177,28 @@ def _normalize_name(name: str) -> str:
     return " ".join(words.split()) or name.strip()
 
 
+# what a source writes when it has no id
+_NO_ID = {"", "-", "0", "n/a", "na", "none", "null", "unknown"}
+
+
+def is_id(key: str, value: Any) -> bool:
+    """True if *value* can identify something: no placeholder, and, when *key*
+    is a field of :class:`ExternalIds`, a value of its type."""
+    if str(value).strip().lower() in _NO_ID:
+        return False
+    if key == "extra" or key not in ExternalIds.model_fields:
+        return True
+    try:
+        return getattr(ExternalIds(**{key: value}), key) is not None
+    except ValueError:
+        return False
+
+
 def _dominant_external_id(ext: ExternalIds, role: EntityRole) -> Optional[str]:
     """Return the most stable external id we know for ``role``."""
+    ext = ext.model_copy(update={
+        **{k: None for k, v in ext if k != "extra" and isinstance(v, str) and not is_id(k, v)},
+        "extra": {k: v for k, v in ext.extra.items() if is_id(k, v)}})
 
     def _int(v: Optional[int]) -> Optional[str]:
         return str(v) if v else None

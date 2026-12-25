@@ -97,7 +97,7 @@ class SidecarIndex:
 
 def build_index(sidecar: EntitySidecar) -> SidecarIndex:
     """Walk *sidecar* and emit a reverse index over alias names + external ids."""
-    from metadatarr.resolve.entities import _normalize_name
+    from metadatarr.resolve.entities import _normalize_name, is_id
 
     idx = SidecarIndex()
     for entity_id, rec in sidecar.entities.items():
@@ -106,11 +106,11 @@ def build_index(sidecar: EntitySidecar) -> SidecarIndex:
             if fname == "extra":
                 continue
             val = getattr(rec.external_ids, fname, None)
-            if val in (None, ""):
+            if val is None or not is_id(fname, val):
                 continue
             idx.by_external_id[(rec.role.value, fname, str(val))] = entity_id
         for k, v in rec.external_ids.extra.items():
-            if v:
+            if v and is_id(k, v):
                 idx.by_external_id[(rec.role.value, k, str(v))] = entity_id
 
         # Alias / name index

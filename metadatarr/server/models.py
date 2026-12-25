@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (BaseModel, ConfigDict, Field, PrivateAttr, ValidationError,
+                      create_model, model_validator)
 
 from mediavocab.models import ExternalIds
 from mediavocab.models.signals import Signals
@@ -111,6 +112,13 @@ class VideoIdentifyResponse(BaseModel):
     result: ResolveResult
 
 
+# the types of the id fields, without the leniency of ExternalIds: a wrong id
+# that a person sends is an error, not an ``extra`` entry
+_TypedIds = create_model("TypedIds", **{
+    name: (field.annotation, None)
+    for name, field in ExternalIds.model_fields.items() if name != "extra"})
+
+
 class EnrichRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -118,6 +126,27 @@ class EnrichRequest(BaseModel):
     medium: Optional[str] = None
     apply_maps: bool = True
     max_workers: int = Field(default=8, ge=1, le=32)
+
+    _bad_ids: List[Dict[str, Any]] = PrivateAttr(default_factory=list)
+
+    @property
+    def bad_ids(self) -> List[Dict[str, Any]]:
+        """One validation error for each id field that the request filled wrongly."""
+        return self._bad_ids
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _check_ids(cls, data: Any, handler: Any) -> "EnrichRequest":
+        body = handler(data)
+        ids = data.get("external_ids") if isinstance(data, dict) else None
+        if isinstance(ids, dict):
+            try:
+                _TypedIds.model_validate(ids)
+            except ValidationError as exc:
+                body._bad_ids = [
+                    {**error, "loc": ("body", "external_ids", *error["loc"])}
+                    for error in exc.errors(include_url=False, include_context=False)]
+        return body
 
 
 class HealthResponse(BaseModel):

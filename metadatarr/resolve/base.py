@@ -113,7 +113,7 @@ def flat_ids(external_ids: ExternalIds) -> Dict[str, str]:
     out: Dict[str, str] = {}
     dumped: Dict[str, Any] = external_ids.model_dump(exclude_none=True)
     extra = dumped.pop("extra", None) or {}
-    for key, value in [*dumped.items(), *extra.items()]:
+    for key, value in {**extra, **dumped}.items():  # the typed field wins
         if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value).strip():
             out[key] = str(value)
     return out
