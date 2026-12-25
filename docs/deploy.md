@@ -131,7 +131,8 @@ cache and error codes, described in [catalog.md](catalog.md).
 A request that does not fit the fields of a route gets `422`. `detail` is a
 list, and each entry has `type`, `loc` (where the value is) and `msg`. The
 answer does not repeat the value that you sent. It lists at most 20 entries,
-and `errors_omitted` then says how many more there are. In a batch, the `error`
+and `errors_omitted` then says how many more there are. A list field stops at its
+first wrong element, so it gives one entry. In a batch, the `error`
 of an item names at most 20 errors and ends with the number of the others. A
 `msg`, a `message` or a part of `loc` longer than 200 characters is cut.
 

@@ -73,6 +73,7 @@ from metadatarr.server.models import (
     BatchItemResult,
     BatchResolveRequest,
     BatchResolveResponse,
+    BoundedSignals,
     CandidatesRequest,
     EnrichRequest,
     HealthResponse,
@@ -382,10 +383,12 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
                 return _error(501, "not supported", provider=None,
                               message=f"no available provider looks up {', '.join(out.unsupported)} ids")
             if out.errors and not out.providers:
-                return _error(502, "upstream failed", errors=out.errors, unsupported=out.unsupported)
-            return _error(404, "not found", errors=out.errors, unsupported=out.unsupported)
+                return _error(502, "upstream failed", errors=out.errors,
+                              unsupported=[_short(s) for s in out.unsupported])
+            return _error(404, "not found", errors=out.errors,
+                          unsupported=[_short(s) for s in out.unsupported])
         payload = {**jsonable_encoder(out.result), "match": out.match, "providers": out.providers,
-                   "errors": out.errors, "unsupported": out.unsupported}
+                   "errors": out.errors, "unsupported": [_short(s) for s in out.unsupported]}
         if out.origin is not None:
             payload["origin"] = out.origin
         return _cached_response(request, payload, config=config,
@@ -525,6 +528,7 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
 
         def _one(index: int, item: Dict[str, Any]) -> BatchItemResult:
             try:
+                BoundedSignals(**item)
                 signals = Signals(**item)
             except ValidationError as e:
                 return BatchItemResult(index=index, ok=False, error=_validation_message(e))
@@ -613,6 +617,7 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
                                 detail=_short(f"unknown hint field(s): {', '.join(unknown)}"))
         fields.update(body.hints)
         try:
+            BoundedSignals(**fields)
             signals = Signals(**fields)
         except ValidationError as e:
             raise HTTPException(status_code=422, detail=_validation_message(e)) from None

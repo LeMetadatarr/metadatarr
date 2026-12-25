@@ -46,13 +46,13 @@ def test_a_refusal_is_short(client, path, body):
 
 
 def test_each_listed_error_has_its_place_message_and_type(client):
-    r = client.post("/resolve", json={"title": "a", "aka": [{}] * 50})
+    r = client.post("/resolve", json={"title": "a", **{f"k{i}": 1 for i in range(50)}})
 
     body = r.json()
     assert len(body["detail"]) == 20
     assert body["errors_omitted"] == 30
-    assert body["detail"][0] == {"type": "string_type", "loc": ["body", "aka", 0],
-                                 "msg": "Input should be a valid string"}
+    assert body["detail"][0] == {"type": "extra_forbidden", "loc": ["body", "k0"],
+                                 "msg": "Extra inputs are not permitted"}
 
 
 def test_a_list_of_few_errors_omits_none(client):
@@ -63,8 +63,44 @@ def test_a_list_of_few_errors_omits_none(client):
 
 
 def test_a_batch_item_names_a_few_errors_and_counts_the_rest(client):
-    r = client.post("/api/v1/resolve/batch", json={"items": [{"aka": MANY}] * 2})
+    item = {f"k{i}": 1 for i in range(1000)}
+
+    r = client.post("/api/v1/resolve/batch", json={"items": [item] * 2})
 
     assert r.status_code == 200
     assert len(r.content) < 10_000
-    assert r.json()["results"][0]["error"].endswith("; and 99980 more")
+    assert r.json()["results"][0]["error"].endswith("; and 980 more")
+
+
+@pytest.mark.parametrize("path, body, loc", [
+    ("/resolve", {"aka": MANY}, ["body", "aka", 0]),
+    ("/api/v1/resolve", {"content_genres": MANY}, ["body", "content_genres", 0]),
+    ("/candidates", {"accessibility": MANY}, ["body", "accessibility", 0]),
+    ("/api/v1/resolve/batch", {"items": [1] * 100_000}, ["body", "items", 0]),
+])
+def test_a_list_stops_at_its_first_wrong_element(client, path, body, loc):
+    answer = client.post(path, json=body).json()
+
+    assert [e["loc"] for e in answer["detail"]] == [loc]
+    assert "errors_omitted" not in answer
+
+
+def test_a_list_in_a_batch_item_stops_at_its_first_wrong_element(client):
+    r = client.post("/api/v1/resolve/batch", json={"items": [{"aka": MANY}]})
+
+    assert r.json()["results"][0]["error"] == "aka.0: Input should be a valid string"
+
+
+def test_a_list_in_a_video_hint_stops_at_its_first_wrong_element(client):
+    r = client.post("/api/v1/identify/video",
+                    json={"filename": "a.mkv", "hints": {"aka": MANY}})
+
+    assert (r.status_code, r.json()["detail"]) == (422, "aka.0: Input should be a valid string")
+
+
+@pytest.mark.parametrize("extra", [{}, {"title": "a"}], ids=["no title", "title"])
+def test_a_long_id_scheme_is_cut_in_the_answer(client, extra):
+    r = client.post("/api/v1/resolve", json={"ids": {LONG: "1"}, **extra})
+
+    assert r.status_code == (200 if extra else 501)
+    assert len(r.content) < 10_000
