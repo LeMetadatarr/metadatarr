@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.20a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.20a1) (2026-12-25)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.19a2...1.0.20a1)
+
+**Merged pull requests:**
+
+- fix: let a lifespan message pass the upload cap [\#200](https://github.com/LeMetadatarr/metadatarr/pull/200) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- docs: say what mediavocab 4 does with a country [\#197](https://github.com/LeMetadatarr/metadatarr/pull/197) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.19a2](https://github.com/LeMetadatarr/metadatarr/tree/1.0.19a2) (2026-12-25)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.19a1...1.0.19a2)
@@ -384,10 +393,6 @@
 ## [0.23.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.23.0a1) (2026-10-14)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.22.0a1...0.23.0a1)
-
-**Merged pull requests:**
-
-- feat: lookup, credits and person by external id under /api/v1 [\#80](https://github.com/LeMetadatarr/metadatarr/pull/80) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.22.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.22.0a1) (2026-10-11)
 
