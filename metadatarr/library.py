@@ -425,8 +425,9 @@ _EPISODES_RE = re.compile(r"[Ss](\d{4}|\d{1,2})((?:[ ._-]?[EeXx]\d{1,3}|-\d{1,3}
 _YEAR_FIRST_RE = re.compile(r"(?<!\d)((?:19|20)\d\d)([ ._-]?)(\d\d)\2(\d\d)(?!\d)")
 _YEAR_LAST_RE = re.compile(r"(?<!\d)(\d\d)([ ._-])(\d\d)\2((?:19|20)\d\d)(?!\d)")
 # A double episode as a rename pattern writes it: 01x02-E03, 01X02-E03,
-# 01 x 02-E03, 2005x01-E02, Season 01 Episode 02-E03. A number that ends a
-# title stays one: "Episode" needs "Season", and a year before " x " is no season.
+# 01 x 02-E03, 2005x01-E02, Season 01 Episode 02-E03. "Episode" needs "Season",
+# and a year before " x " is no season, so these keep a number that ends a title.
+# "Studio 60 x 02-E03" still gives season 60: it has the shape of "01 x 02-E03".
 _CROSS_DOUBLE_RE = re.compile(
     r"(?<!\d)(?P<word>Season (?=\d+ Episode ))?(?P<season>(?:19|20)\d\d|\d{1,2})"
     r"(?(word) Episode |(?:[xX]|(?<!\d{4}) x ))"
