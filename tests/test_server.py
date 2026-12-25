@@ -235,3 +235,12 @@ def test_stats_survives_cache_file_vanishing(tmp_path, monkeypatch):
     resp = TestClient(create_app()).get("/stats")
     assert resp.status_code == 200
     assert resp.json()["cache_bytes"] == 4
+
+
+def test_the_server_starts_and_stops_with_its_lifespan():
+    started = []
+    app = create_app()
+    app.router.on_startup.append(lambda: started.append(True))
+    with TestClient(app) as client:
+        assert client.get("/healthz").status_code == 200
+    assert started == [True]

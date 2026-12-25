@@ -192,12 +192,14 @@ class UploadCapMiddleware:
         self.limit = limit
 
     async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http" or scope["method"] != "POST":
+            await self.app(scope, receive, send)
+            return
         path = scope["path"]
         root = scope.get("root_path", "")
         if root and path.startswith(root + "/"):
             path = path[len(root):]
-        if (scope["type"] != "http" or scope["method"] != "POST"
-                or path not in UPLOAD_PATHS):
+        if path not in UPLOAD_PATHS:
             await self.app(scope, receive, send)
             return
 
