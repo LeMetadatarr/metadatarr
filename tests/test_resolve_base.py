@@ -202,7 +202,8 @@ def test_a_placeholder_in_a_typed_field_is_no_id(first, second):
 
 @pytest.mark.parametrize("first, second", [
     (ExternalIds(imdb="tt0000001"), ExternalIds(imdb=" TT0000001 ")),
-    (ExternalIds(extra={"bandcamp_album_id": "Ab"}), ExternalIds(extra={"bandcamp_album_id": "aB "})),
+    (ExternalIds(wikidata="Q1"), ExternalIds(wikidata="q1")),
+    (ExternalIds(extra={"bandcamp_album_id": "Ab"}), ExternalIds(extra={"bandcamp_album_id": " Ab "})),
 ])
 def test_case_and_outer_spaces_make_no_id_conflict(first, second):
     assert _id_entries(_id_votes(first, second)) == []
@@ -247,3 +248,52 @@ def test_the_merge_example_counts_dropped_matches_and_conflicts_apart(capsys):
 
     out = capsys.readouterr().out
     assert "matches dropped: 0\n" in out and "conflicts: 1\n" in out
+
+
+def _by_provider(*votes):
+    """Entries for ``(provider, ExternalIds)`` votes, the first with the most confidence."""
+    matches = [ProviderMatch(provider=name, confidence=0.9 - 0.1 * i,
+                             signals=Signals(title="Inception", medium=MediaType.MOVIE),
+                             external_ids=ids)
+               for i, (name, ids) in enumerate(votes)]
+    return _id_entries(consolidate(matches, local=Signals(title="Inception",
+                                                          medium=MediaType.MOVIE)))
+
+
+def test_an_id_of_a_later_candidate_that_stays_is_still_disputed():
+    b, c = (ExternalIds(imdb="tt0000002") for _ in "bc")
+
+    entries = _by_provider(("a", ExternalIds()), ("a", ExternalIds(imdb="tt0000001")),
+                           ("b", b), ("c", c))
+
+    assert entries == [(p, "a", "external_ids[imdb]", "tt0000001", "tt0000002") for p in "bc"]
+
+
+def test_a_provider_is_judged_by_its_first_match_that_gives_the_kind():
+    entries = _by_provider(("a", ExternalIds(imdb="tt0000001")), ("b", ExternalIds()),
+                           ("b", ExternalIds(imdb="tt0000002")), ("b", ExternalIds(imdb="tt0000003")))
+
+    assert entries == [("b", "a", "external_ids[imdb]", "tt0000001", "tt0000002")]
+
+
+def test_an_id_conflict_names_a_provider_that_gave_the_blank():
+    blank = ExternalIds(extra={"bandcamp_album_id": ""})
+
+    entries = _by_provider(("a", ExternalIds()), ("b", blank),
+                           ("c", ExternalIds(extra={"bandcamp_album_id": "1"})),
+                           ("d", ExternalIds(extra={"bandcamp_album_id": "2"})))
+
+    assert [(p, against) for p, against, *_ in entries] == [("c", "b"), ("d", "b")]
+
+
+@pytest.mark.parametrize("kind", ["youtube_channel_id", "spotify_album_id", "spotify_uri"])
+def test_a_case_that_means_something_makes_an_id_conflict(kind):
+    result = _id_votes(ExternalIds(extra={kind: "aB"}), ExternalIds(extra={kind: "Ab"}))
+
+    assert len(_id_entries(result)) == 1
+
+
+def test_tvmaze_id_and_tvmaze_are_one_kind():
+    result = _id_votes(ExternalIds(tvmaze=1), ExternalIds(extra={"tvmaze_id": "2"}))
+
+    assert _id_entries(result) == [("prov_b", "prov_a", "external_ids[tvmaze]", "1", "2")]

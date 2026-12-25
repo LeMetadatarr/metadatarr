@@ -435,8 +435,10 @@ def _aggregate_relations(
     return out
 
 
-# an ``extra`` key that names the kind of a typed field
-_ID_ALIASES = {"tvdb_id": "tvdb"}
+# ``extra`` keys that providers give for the kind of a typed field
+_ID_ALIASES = {"tvdb_id": "tvdb", "tvmaze_id": "tvmaze"}
+# kinds in which case means nothing; other IDs can be base62 or base64
+_CASELESS_IDS = ("imdb", "musicbrainz", "isbn", "derived_from_imdb", "wikidata", "olid", "audible_asin")
 
 
 def _ids_by_kind(external_ids: ExternalIds) -> Dict[str, str]:
@@ -447,44 +449,52 @@ def _ids_by_kind(external_ids: ExternalIds) -> Dict[str, str]:
     return {k: str(v) for k, v in ids.items() if not is_placeholder(v)}
 
 
-def _held(external_ids: ExternalIds, kind: str) -> str:
+def _held(external_ids: ExternalIds, kind: str) -> Optional[str]:
     """The value of *kind* as *external_ids* holds it, the typed field first.
     It can be a placeholder."""
     typed = external_ids.model_dump(exclude_none=True, exclude={"extra"})
     if kind in typed:
         return str(typed[kind])
     keys = (kind, *(alias for alias, name in _ID_ALIASES.items() if name == kind))
-    return str(next((external_ids.extra[k] for k in keys if k in external_ids.extra), ""))
+    return next((str(external_ids.extra[k]) for k in keys if k in external_ids.extra), None)
 
 
-def _same(value: str) -> str:
+def _same(kind: str, value: str) -> str:
     """The form of an ID in which two values are compared."""
-    return value.strip().casefold()
+    value = value.strip()
+    return value.casefold() if kind.startswith(_CASELESS_IDS) else value
 
 
 def _id_conflicts(accepted: List[ProviderMatch], mapped: List[ExternalIds],
                   result: ExternalIds) -> List[ResolutionConflict]:
-    """One entry for each provider whose ID is not the one in *result*, for a
-    kind of which the providers give at least two IDs."""
+    """Entries for each provider whose ID is not the one in *result*. When
+    that one is a placeholder or no match holds it, only for a kind of which
+    the providers give at least two IDs."""
     # a later candidate of one provider is another item, not a second opinion
-    first: Dict[str, Dict[str, str]] = {}
+    judged: Dict[str, Dict[str, str]] = {}
     for match, ids in zip(accepted, mapped):
-        first.setdefault(match.provider, _ids_by_kind(ids))
+        for kind, value in _ids_by_kind(ids).items():
+            judged.setdefault(match.provider, {}).setdefault(kind, value)
     given: Dict[str, Set[str]] = {}
-    for ids in first.values():
+    for ids in judged.values():
         for kind, value in ids.items():
-            given.setdefault(kind, set()).add(_same(value))
+            given.setdefault(kind, set()).add(_same(kind, value))
 
     conflicts: List[ResolutionConflict] = []
-    for provider, ids in first.items():
+    for provider, ids in judged.items():
         differs: Dict[str, List[SignalConflict]] = {}
         for kind, value in ids.items():
             held = _held(result, kind)
-            if len(given[kind]) < 2 or _same(value) == _same(held):
+            if _same(kind, value) == _same(kind, held):
                 continue
-            source = next((m.provider for m, other in zip(accepted, mapped)
-                           if _held(other, kind) == held), "mappings")
-            if source != provider:
+            holders = [match.provider for match, other in zip(accepted, mapped)
+                       if (theirs := _held(other, kind)) is not None
+                       and _same(kind, theirs) == _same(kind, held)]
+            if (is_placeholder(held) or not holders) and len(given[kind]) < 2:
+                continue
+            source = next((name for name in holders if name != provider),
+                          None if holders else "mappings")
+            if source is not None:  # else only a later candidate of this provider
                 differs.setdefault(source, []).append(
                     SignalConflict(signal=f"external_ids[{kind}]", ours=held, theirs=value))
         conflicts.extend(ResolutionConflict(provider=provider, against=source, fields=fields)
