@@ -104,7 +104,8 @@ def _print_merge_attribution(matches: List[ProviderMatch],
         seen = seen.merge(match.external_ids)
     if not _ids_set(seen):
         print("    (no fields landed)")
-    print(f"\n  conflicts dropped: {len(result.dropped)}")
+    print(f"\n  matches dropped: {len(result.dropped)}")
+    print(f"  conflicts: {len(result.conflicts)}")
     for diag in result.conflicts:
         fields = ", ".join(f"{c.signal}({c.ours}≠{c.theirs})" for c in diag.fields)
         print(f"    - {diag.provider:<16} clashed with {diag.against}: {fields}")

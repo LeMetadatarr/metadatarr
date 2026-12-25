@@ -1,5 +1,9 @@
 """Resolver registry and consolidation."""
+import runpy
+from pathlib import Path
 from typing import Optional
+
+import pytest
 
 from metadatarr.resolve import (
     ExternalIds,
@@ -172,3 +176,74 @@ def test_consolidate_drops_conflict_with_local():
     assert result.accepted == []
     assert result.dropped == [bad]
     assert result.external_ids.tmdb_movie is None
+
+
+def _id_votes(*external_ids):
+    """One movie match for each ``ExternalIds``, the first with the most confidence."""
+    matches = [ProviderMatch(provider=f"prov_{name}", confidence=0.9 - 0.1 * i,
+                             signals=Signals(title="Inception", medium=MediaType.MOVIE),
+                             external_ids=ids)
+               for i, (name, ids) in enumerate(zip("abc", external_ids))]
+    return consolidate(matches, local=Signals(title="Inception", medium=MediaType.MOVIE))
+
+
+def _id_entries(result):
+    return [(c.provider, c.against, f.signal, f.ours, f.theirs)
+            for c in result.conflicts for f in c.fields]
+
+
+@pytest.mark.parametrize("first, second", [("tt0000001", "n/a"), ("n/a", "tt0000001")])
+def test_a_placeholder_in_a_typed_field_is_no_id(first, second):
+    result = _id_votes(ExternalIds(imdb=first), ExternalIds(imdb=second))
+
+    assert result.external_ids.imdb == first
+    assert _id_entries(result) == []
+
+
+@pytest.mark.parametrize("first, second", [
+    (ExternalIds(imdb="tt0000001"), ExternalIds(imdb=" TT0000001 ")),
+    (ExternalIds(extra={"bandcamp_album_id": "Ab"}), ExternalIds(extra={"bandcamp_album_id": "aB "})),
+])
+def test_case_and_outer_spaces_make_no_id_conflict(first, second):
+    assert _id_entries(_id_votes(first, second)) == []
+
+
+@pytest.mark.parametrize("extra, typed, entries", [
+    ("5", 5, []),
+    ("6", 5, [("prov_b", "prov_a", "external_ids[tvdb]", "6", "5")]),
+])
+def test_tvdb_id_and_tvdb_are_one_kind(extra, typed, entries):
+    result = _id_votes(ExternalIds(extra={"tvdb_id": extra}), ExternalIds(tvdb=typed))
+    # the typed field holds what the result holds
+    held = str(result.external_ids.tvdb)
+
+    assert _id_entries(result) == ([] if not entries else
+                                   [("prov_a", "prov_b", "external_ids[tvdb]", held, extra)])
+
+
+def test_an_id_conflict_names_the_value_that_the_typed_field_holds():
+    result = _id_votes(ExternalIds(extra={"mal_id": "1"}), ExternalIds(mal_id=2))
+
+    assert result.external_ids.mal_id == 2
+    assert _id_entries(result) == [("prov_a", "prov_b", "external_ids[mal_id]", "2", "1")]
+
+
+def test_an_id_conflict_after_a_blank_value_names_the_blank():
+    result = _id_votes(*(ExternalIds(extra={"bandcamp_album_id": v}) for v in ("", "2", "3")))
+
+    assert result.external_ids.extra["bandcamp_album_id"] == ""
+    assert _id_entries(result) == [
+        ("prov_b", "prov_a", "external_ids[bandcamp_album_id]", "", "2"),
+        ("prov_c", "prov_a", "external_ids[bandcamp_album_id]", "", "3"),
+    ]
+
+
+def test_the_merge_example_counts_dropped_matches_and_conflicts_apart(capsys):
+    example = Path(__file__).parent.parent / "examples" / "resolve_artist_merge.py"
+    show = runpy.run_path(str(example))["_print_merge_attribution"]
+    result = _id_votes(ExternalIds(imdb="tt0000001"), ExternalIds(imdb="tt0000002"))
+
+    show([], result)
+
+    out = capsys.readouterr().out
+    assert "matches dropped: 0\n" in out and "conflicts: 1\n" in out

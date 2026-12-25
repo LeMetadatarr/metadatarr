@@ -560,18 +560,20 @@ signals, otherwise the name of the previously-accepted provider that
 anchored the consensus.
 
 Two accepted matches can agree on their signals and give different external
-IDs. The result keeps the ID of the match that came first, and `conflicts`
-has an entry for the other provider. Each of its fields has the name
-`external_ids[<kind>]`, with the kept value in `ours` and the other value in
-`theirs`, and `against` names the provider of the kept value. The match stays
-in `accepted`.
+IDs. `conflicts` then has an entry for each provider whose ID the result does
+not hold. Each of its fields has the name `external_ids[<kind>]`, with the
+value of the result in `ours` and the other value in `theirs`. `against` names
+the provider of the value in the result, or `mappings` when a mapping override
+gave it. The match stays in `accepted`.
 
 - The comparison reads the typed fields of `ExternalIds`, and the `extra` keys
   that end in `_id` or `_uri`. It does not read other `extra` keys, such as
-  URLs and titles.
+  URLs and titles. The `extra` key `tvdb_id` and the field `tvdb` are one kind.
+- The comparison ignores case and outer spaces. A placeholder, such as `n/a`,
+  is no ID. `ours` can be a placeholder, when the result holds one and two
+  providers give different IDs.
 - Only the first accepted match of each provider is compared. A later
   candidate of one provider is another item.
-- A mapping override can replace the kept value in `external_ids`.
 
 ---
 
