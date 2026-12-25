@@ -171,8 +171,8 @@ This is the error contract: the whole resolver is silent-failure by design:
   `metadatarr.transport.report_failure(exc)`. The resolver then keeps the empty
   answer for 60 seconds only and lists the failure in `provider_errors`. A 404
   is an answer, and `report_failure` ignores it. Do the same in `enrich()`.
-- Never let an exception escape: one flaky provider must not break a fan-out
-  that touches a dozen others.
+- Never let an exception escape from `lookup()`: a direct caller does not catch
+  it. `lookup_candidates()` can raise (section 6).
 
 ### 4. Confidence scale: 0.5 to 0.95
 
@@ -208,9 +208,9 @@ a non-`KNOWN_GENRES` genre string, so a stray literal fails CI.
 - `lookup_candidates(signals) -> List[ProviderMatch]`: override when the
   upstream API can cheaply rank multiple candidates and you want `consolidate()`
   to pick across providers (namesake bands, ambiguous people). Default wraps
-  `lookup()`. Let an upstream failure raise here, or pass it to
-  `report_failure()` where you catch it. The resolver records it in
-  `provider_errors`. It asks again on the next call after a raise, and after 60
+  `lookup()`. Let a failed search raise here. When a later request fails, pass
+  the exception to `report_failure()` and return the other candidates. The
+  resolver records both in `provider_errors`. It asks again on the next call after a raise, and after 60
   seconds for a reported failure.
 - `list_variants(external_ids, signals) -> List[ProviderEntity]`: return
   release/cut/edition entities when `signals.include_variants=True`. Default

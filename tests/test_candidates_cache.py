@@ -1,7 +1,9 @@
 """Candidate lookups use the same process-wide cache as single lookups."""
+import json
 import sys
 from types import SimpleNamespace
 from typing import List, Optional
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
@@ -348,3 +350,88 @@ def test_one_entity_under_two_names_does_not_raise(monkeypatch):
                         lambda medium=None: providers)
 
     assert len(resolve(_signals()).relations[EntityRole.ARTIST]) == 1
+
+
+# ---------------------------------------------------------------------------
+# Wikidata reports an error in the body of an HTTP 200 answer.
+# ---------------------------------------------------------------------------
+
+LAGGED = {"error": {"code": "maxlag", "info": "Waiting for 10.64.0.170: 6 seconds lagged."}}
+
+
+def _wikidata_over_http(monkeypatch, tmp_path, answer):
+    """The provider with its HTTP disk cache on. ``answer(params)`` gives the
+    body of a request, or raises."""
+    from metadatarr import transport
+    from metadatarr.resolve.providers import wikidata
+
+    def send(adapter, request, **kwargs):
+        params = {k: v[0] for k, v in parse_qs(urlsplit(request.url).query).items()}
+        response = requests.Response()
+        response.status_code, response.url = 200, request.url
+        response._content = json.dumps(answer(params)).encode()
+        return response
+
+    monkeypatch.setenv("METADATARR_HTTP_CACHE", str(tmp_path))
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    monkeypatch.setattr(transport.HostRateLimiter, "wait", lambda *args: None)
+    monkeypatch.setattr(wikidata, "_SESSION", transport.make_session())
+    _only(monkeypatch, wikidata.WikidataProvider())
+
+
+def _good_answer(params, hits=("Q1",)):
+    if params["action"] == "wbsearchentities":
+        return {"search": [{"id": qid, "label": "X"} for qid in hits]}
+    return {"entities": {params["ids"]: {"claims": {}}}}
+
+
+def _qids(matches):
+    return sorted(m.external_ids.wikidata for m in matches)
+
+
+def test_wikidata_error_body_is_a_failure_and_not_cached(monkeypatch, tmp_path):
+    errors = [LAGGED]
+    _wikidata_over_http(monkeypatch, tmp_path,
+                        lambda params: errors.pop() if errors else _good_answer(params))
+    sink = []
+
+    assert candidates(_signals(), sink=sink) == []
+    assert _qids(candidates(_signals(), sink=sink)) == ["Q1"]
+    assert [e.provider for e in sink] == ["wikidata"]
+    assert "maxlag" in sink[0].message
+
+
+def test_wikidata_unknown_entity_is_an_answer(monkeypatch, tmp_path):
+    def answer(params):
+        if params.get("ids") == "Q1":
+            return {"error": {"code": "no-such-entity", "info": "Could not find an entity."}}
+        return _good_answer(params, hits=("Q1", "Q2"))
+
+    _wikidata_over_http(monkeypatch, tmp_path, answer)
+    sink = []
+
+    assert _qids(candidates(_signals(), sink=sink)) == ["Q2"]
+    assert sink == []
+
+
+def test_wikidata_keeps_the_good_hits_when_one_entity_request_fails(monkeypatch, tmp_path, caplog):
+    from metadatarr.resolve import _cache
+
+    now, broken = [1000.0], ["Q2"]
+
+    def answer(params):
+        if params.get("ids") in broken:
+            raise requests.ConnectionError("upstream is down")
+        return _good_answer(params, hits=("Q1", "Q2", "Q3"))
+
+    monkeypatch.setattr(_cache, "_now", lambda: now[0])
+    _wikidata_over_http(monkeypatch, tmp_path, answer)
+    sink = []
+
+    assert _qids(candidates(_signals(), sink=sink)) == ["Q1", "Q3"]
+    assert [(e.provider, e.error_type) for e in sink] == [("wikidata", "ConnectionError")]
+    assert "wikidata wbgetentities failed: upstream is down" in caplog.text
+
+    broken.clear()
+    now[0] += _cache.FAILURE_TTL + 1
+    assert _qids(candidates(_signals())) == ["Q1", "Q2", "Q3"]

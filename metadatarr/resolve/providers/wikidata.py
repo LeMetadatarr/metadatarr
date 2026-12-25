@@ -144,6 +144,7 @@ class WikidataProvider(MetadataProvider):
         client = self._client()
         client.raise_errors = True
         hits = client.search(signals.title, language=signals.language or "en", limit=5)
+        client.raise_errors = False  # a failed entity request must not lose the other hits
         out: List[ProviderMatch] = []
         for hit in hits[:3]:
             m = self._build_match(client, hit, signals)

@@ -315,9 +315,12 @@ Default `lookup_candidates` wraps `lookup`. Built-in overrides:
 | `wikidata` | 3 | one search + one entity fetch per candidate |
 | `metal_archives` | 5 | a single song search returns all candidates |
 
-The built-in overrides raise when the upstream fails, so an outage appears in
-[`provider_errors`](#provider-errors--resultprovider_errors) and the next call
-tries again.
+When the search fails, a built-in override raises. `resolve()` does not raise: it
+records the failure in [`provider_errors`](#provider-errors--resultprovider_errors),
+and the next call tries again. When only an entity fetch of `wikidata` fails, the
+answer keeps the other candidates, and the failure is in `provider_errors`. This
+answer stays in the cache for 60 seconds. The first call after that asks Wikidata
+again.
 
 Providers without an override still emit a single candidate (their
 `lookup()` result) and participate in confidence ordering normally.
@@ -366,11 +369,11 @@ Two things to know about how it runs:
   the provider name plus the whole `Signals` bag, with the raw title and
   artist: "Song" and "Song (Live)" are separate entries. Empty answers are
   cached too. A provider that raises is not cached: the next call asks it
-  again. An answer of a provider that caught a failed request is kept for 60
-  seconds (`FAILURE_TTL`), with the failure in `provider_errors`; then the
-  provider is asked again. Other entries have no expiry. They stay until the cache is full (1024
-  entries, least recently used first out), `cache().clear()` runs, or a call
-  inside `metadatarr.transport.bypass_cache()` replaces them. Inspect or clear
+  again. An answer of a provider that gave a failed request to `report_failure()`
+  is kept for 60 seconds (`FAILURE_TTL`), with the failure in
+  `provider_errors`. The first call after that asks the provider again. Other
+  entries have no expiry. They stay until the cache is full (1024 entries,
+  least recently used first out), `cache().clear()` runs, or a call inside `metadatarr.transport.bypass_cache()` replaces them. Inspect or clear
   the cache via `metadatarr.resolve._cache.cache()`.
 
   ```python
@@ -389,14 +392,14 @@ returned. Each swallowed failure is also recorded structurally on
 
 | Field | Meaning |
 |-------|---------|
-| `provider` | The provider that raised. |
-| `stage` | Where it raised — `"lookup"`, `"candidates"`, `"search"`, `"variants"`, `"enrich"` or `"offline"`. |
+| `provider` | The provider that failed. |
+| `stage` | Where it failed — `"lookup"`, `"candidates"`, `"search"`, `"variants"`, `"enrich"` or `"offline"`. |
 | `error_type` | The exception class name (`"KeyError"`, `"ValueError"`, …). |
 | `message` | `str(exc)`, truncated to 500 characters. |
 
 Inspect it to tell "no match" apart from "the lookup broke" — a populated
-`provider_errors` list is the signal that an upstream response changed shape.
-The list is always present; it is empty when every provider either matched or
+`provider_errors` list means that a request failed or that an upstream response
+changed shape. The list is always present; it is empty when every provider either matched or
 returned nothing cleanly. One exception: a provider with weak evidence that
 `resolve()` did not wait for, because a catalogue match was accepted, is not in
 the list; an `INFO` line names it.
