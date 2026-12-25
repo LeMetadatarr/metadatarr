@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.19a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.19a1) (2026-12-25)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.18a1...1.0.19a1)
+
+**Merged pull requests:**
+
+- fix: a second rename changes nothing [\#190](https://github.com/LeMetadatarr/metadatarr/pull/190) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.18a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.18a1) (2026-12-25)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.17a1...1.0.18a1)
