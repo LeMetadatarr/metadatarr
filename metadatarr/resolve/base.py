@@ -30,6 +30,7 @@ from metadatarr.resolve.entities import (
     ProviderEntity,
     _normalize_name,
     allocate_entity_id,
+    is_id,
 )
 from mediavocab.models import ExternalIds
 from metadatarr.resolve.mappings import apply_all_mappings, get_store
@@ -113,9 +114,10 @@ def flat_ids(external_ids: ExternalIds) -> Dict[str, str]:
     out: Dict[str, str] = {}
     dumped: Dict[str, Any] = external_ids.model_dump(exclude_none=True)
     extra = dumped.pop("extra", None) or {}
-    for key, value in [*dumped.items(), *extra.items()]:
+    for key, value in {**extra, **dumped}.items():  # the typed field wins
         if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value).strip():
-            out[key] = str(value)
+            if key in dumped or is_id(key, value):
+                out[key] = str(value)
     return out
 
 
