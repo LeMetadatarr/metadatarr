@@ -126,6 +126,15 @@ provider and HTTP caches for one request. The fresh result replaces the
 cached one. The bodies of `/enrich` and `/candidates` have no field for failures. These routes name the providers that failed in the `X-Metadatarr-Provider-Errors` header: one `provider:stage:type` for each, comma-separated, without control characters, percent-encoded where it is not ASCII, and cut at 2000 characters with a count of the rest. Such an answer is not cacheable. The lookup, credits and person routes have their own in-memory
 cache and error codes, described in [catalog.md](catalog.md).
 
+### Refused requests
+
+A request that does not fit the fields of a route gets `422`. `detail` is a
+list, and each entry has `type`, `loc` (where the value is) and `msg`. The
+answer does not repeat the value that you sent. It lists at most 20 entries,
+and `errors_omitted` then says how many more there are. In a batch, the `error`
+of an item names at most 20 errors and ends with the number of the others. A
+`msg`, a `message` or a part of `loc` longer than 200 characters is cut.
+
 ## Access control
 
 The server is open unless `METADATARR_API_KEYS` is set. With keys, every
@@ -147,7 +156,9 @@ once the body passes the limit.
 Each other `POST` request, the JSON routes and `/ui/resolve` included, gets
 `413` when its body is larger than `METADATARR_MAX_BODY_BYTES`. A batch of 100
 tracks is about 16 kB. A script that sends larger batches can raise the
-variable.
+variable. A `POST` that declares such a length gets `413` also where a shorter
+one would get `404` (an unknown path) or `405` (a `GET` route such as
+`/healthz`).
 
 The client address is the TCP peer. `metadatarr serve` starts uvicorn with proxy headers off, so a client cannot
 claim an exempt address with `X-Forwarded-For`. If you embed `create_app()`

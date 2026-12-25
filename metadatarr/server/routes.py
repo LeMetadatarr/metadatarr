@@ -229,6 +229,8 @@ def _charge_batch(request: Request, items: int) -> None:
 
 def _error(status: int, error: str, **fields: Any) -> JSONResponse:
     """A JSON error answer that clients and intermediaries must not cache."""
+    if "message" in fields:
+        fields["message"] = _short(fields["message"])
     return JSONResponse(_finite(jsonable_encoder({"error": error, **fields})), status_code=status,
                         headers={"Cache-Control": "no-store"})
 
@@ -238,11 +240,26 @@ def _catalog_max_age() -> int:
     return int(store.ttl) if store.max_entries > 0 else 0
 
 
+# A request can hold a million wrong values, or one of megabytes: a refusal
+# names the first errors and cuts each text that can hold input.
+MAX_ERRORS = 20
+MAX_ERROR_TEXT = 200
+
+
+def _short(value: Any) -> Any:
+    if isinstance(value, str) and len(value) > MAX_ERROR_TEXT:
+        return value[:MAX_ERROR_TEXT - 3] + "..."
+    return value
+
+
 def _validation_message(exc: ValidationError) -> str:
+    errors = exc.errors()
     parts = []
-    for err in exc.errors():
+    for err in errors[:MAX_ERRORS]:
         loc = ".".join(str(p) for p in err.get("loc", ())) or "item"
-        parts.append(f"{loc}: {err.get('msg')}")
+        parts.append(_short(f"{loc}: {err.get('msg')}"))
+    if len(errors) > MAX_ERRORS:
+        parts.append(f"and {len(errors) - MAX_ERRORS} more")
     return "; ".join(parts)
 
 
@@ -593,7 +610,7 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
         unknown = sorted(set(body.hints) - set(Signals.model_fields))
         if unknown:
             raise HTTPException(status_code=422,
-                                detail=f"unknown hint field(s): {', '.join(unknown)}")
+                                detail=_short(f"unknown hint field(s): {', '.join(unknown)}"))
         fields.update(body.hints)
         try:
             signals = Signals(**fields)
@@ -667,7 +684,7 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
         try:
             medium = MediaType(body.medium) if body.medium else None
         except ValueError as e:
-            raise HTTPException(status_code=422, detail=f"invalid medium: {e}") from None
+            raise HTTPException(status_code=422, detail=_short(f"invalid medium: {e}")) from None
         if body.bad_ids:
             raise RequestValidationError(body.bad_ids)
         extra = body.external_ids.extra or {}
@@ -703,8 +720,13 @@ def register_routes(app, templates, config: Optional[ServerConfig] = None) -> No
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
-        # Rejected inputs are echoed back; NaN/Infinity among them are not JSON.
-        return JSONResponse({"detail": _finite(jsonable_encoder(exc.errors()))}, status_code=422)
+        errors = exc.errors()
+        body: Dict[str, Any] = {"detail": [
+            {"type": e["type"], "loc": [_short(part) for part in e["loc"]],
+             "msg": _short(e["msg"])} for e in errors[:MAX_ERRORS]]}
+        if len(errors) > MAX_ERRORS:
+            body["errors_omitted"] = len(errors) - MAX_ERRORS
+        return JSONResponse(body, status_code=422)
 
     app.include_router(shared, prefix=API_PREFIX)
     app.include_router(v1, prefix=API_PREFIX)
