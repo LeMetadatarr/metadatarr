@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.19a2](https://github.com/LeMetadatarr/metadatarr/tree/1.0.19a2) (2026-12-25)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.19a1...1.0.19a2)
+
+**Merged pull requests:**
+
+- test: cover signals\_from\_title [\#198](https://github.com/LeMetadatarr/metadatarr/pull/198) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.19a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.19a1) (2026-12-25)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.18a1...1.0.19a1)
@@ -384,10 +392,6 @@
 ## [0.22.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.22.0a1) (2026-10-11)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.21.0a1...0.22.0a1)
-
-**Merged pull requests:**
-
-- feat: versioned lookup API with batch, video identify and access control [\#78](https://github.com/LeMetadatarr/metadatarr/pull/78) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.21.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.21.0a1) (2026-10-09)
 
