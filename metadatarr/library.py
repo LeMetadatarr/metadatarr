@@ -47,6 +47,7 @@ import subprocess
 import threading
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Literal, Optional
 
@@ -290,6 +291,21 @@ _FFPROBE_TIMEOUT_S = 10
 
 
 def _ffprobe_tags(path: Path) -> Dict[str, Any]:
+    """The tags of *path*; those of the last file are kept, as one rename asks
+    for them several times."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return _run_ffprobe(path)
+    return _last_tags(path, stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=1)
+def _last_tags(path: Path, mtime_ns: int, size: int) -> Dict[str, Any]:
+    return _run_ffprobe(path)
+
+
+def _run_ffprobe(path: Path) -> Dict[str, Any]:
     """Read embedded container-format tags via ``ffprobe``, best-effort.
 
     Optional: only runs when ``ffprobe`` (shipped with ffmpeg, not a pip
@@ -408,17 +424,23 @@ _DATED_NAME_RE = re.compile(r" - (?:19|20)\d\d-\d\d-\d\d$")
 _EPISODES_RE = re.compile(r"[Ss](\d{4}|\d{1,2})((?:[ ._-]?[EeXx]\d{1,3}|-\d{1,3}(?![0-9A-Za-z]))+)")
 _YEAR_FIRST_RE = re.compile(r"(?<!\d)((?:19|20)\d\d)([ ._-]?)(\d\d)\2(\d\d)(?!\d)")
 _YEAR_LAST_RE = re.compile(r"(?<!\d)(\d\d)([ ._-])(\d\d)\2((?:19|20)\d\d)(?!\d)")
-# A double episode as a rename pattern "{season}x{episode}" writes it: 01x02-E03.
-_CROSS_DOUBLE_RE = re.compile(r"(?<!\d)(\d{1,2})x(\d{2,3})((?:-?E\d{2,3})+)(?![0-9A-Za-z])")
+# A double episode as a rename pattern writes it: 01x02-E03, 01X02-E03,
+# 01 x 02-E03, 2005x01-E02, Season 01 Episode 02-E03. "Episode" needs "Season",
+# and a year before " x " is no season, so these keep a number that ends a title.
+# "Studio 60 x 02-E03" still gives season 60: it has the shape of "01 x 02-E03".
+_CROSS_DOUBLE_RE = re.compile(
+    r"(?<!\d)(?P<word>Season (?=\d+ Episode ))?(?P<season>(?:19|20)\d\d|\d{1,2})"
+    r"(?(word) Episode |(?:[xX]|(?<!\d{4}) x ))"
+    r"(?P<episode>\d{2,3})(?P<rest>(?:-?E\d{2,3})+)(?![0-9A-Za-z])")
 # The name says itself that a number of four digits is a season.
 _SEASON_MARKER_RE = re.compile(r"(?i)s\d{4}[ ._-]?e\d|(?:19|20)\d\dx\d{1,2}(?!\d)")
 
 
 def _cross_double(stem: str) -> Optional["re.Match"]:
-    """The ``{season}x{episode}`` double episode in *stem*; its later numbers
+    """The double episode of a rename pattern in *stem*; its later numbers
     are all above the first, which keeps codec and release numbers out."""
     found = _CROSS_DOUBLE_RE.search(stem)
-    if found and all(int(n) > int(found[2]) for n in re.findall(r"\d+", found[3])):
+    if found and all(int(n) > int(found["episode"]) for n in re.findall(r"\d+", found["rest"])):
         return found
     return None
 
@@ -462,7 +484,7 @@ def _episode_number(path: Path, signals: Signals) -> Optional[str]:
         return own["number"]
     cross = _cross_double(path.stem)  # guessit drops the later numbers
     if cross:
-        return f"S{int(cross[1]):02d}E{cross[2]}{cross[3]}"
+        return f"S{int(cross['season']):02d}E{cross['episode']}{cross['rest']}"
     guess: Dict[str, Any] = {}
     if _guessit is not None:
         try:
@@ -528,13 +550,14 @@ def extract_signals(file: LocalMediaFile, *, probe: bool = True) -> Signals:
             if cross:
                 # the same name with its first number as S01E02, which guessit reads
                 single = file.path.with_name(
-                    f"{stem[:cross.start()]}S{int(cross[1]):02d}E{cross[2]}{stem[cross.end():]}{file.path.suffix}")
+                    f"{stem[:cross.start()]}S{int(cross['season']):02d}E{cross['episode']}"
+                    f"{stem[cross.end():]}{file.path.suffix}")
                 parsed = _guessit_video_signals(single) or _parse_video_filename(single.stem)
                 if signals.medium != MediaType.EPISODIC_SERIES:  # read as a film
                     # text after a leading number is no title, so the old one stays
                     signals = parsed.model_copy(update={"title": (cross.start() and parsed.title) or signals.title})
                 # no year from the name: it can be the air year, and the search drops the show for it
-                signals = signals.model_copy(update={"season": int(cross[1]), "episode": int(cross[2])})
+                signals = signals.model_copy(update={"season": int(cross["season"]), "episode": int(cross["episode"])})
             if _DATED_NAME_RE.search(stem):  # guessit: a film, when it has a year too
                 signals = signals.model_copy(update={"medium": MediaType.EPISODIC_SERIES})
         return _apply_ffprobe_overrides(signals, file.path) if probe else signals
@@ -729,7 +752,7 @@ class TagResult:
     # --rename outcome — always present, "off" when the feature isn't enabled.
     rename_action: Literal[
         "off", "renamed", "would-rename", "skipped-unmatched",
-        "skipped-exists", "skipped-no-number", "error",
+        "skipped-exists", "skipped-no-number", "skipped-unstable", "error",
     ] = "off"
     renamed_to: Optional[Path] = None
     # --write-tags outcome — always present, "off" when the feature isn't
@@ -1063,10 +1086,11 @@ def _plan_rename_target(*, path: Path, signals: Signals, media_kind: str,
                         pattern: Optional[str], folderize: bool,
                         number: Optional[str] = None) -> Path:
     named = signals
-    if pattern and signals.year is None and _cross_double(path.stem):
+    if pattern and "{year" in pattern and media_kind == "episodic" and signals.year is None:
         # no search ran (the name holds an id): {year} comes from the name itself
         year = _guessit.guessit(path.name).get("year") if _guessit else _parse_video_filename(path.stem).year
-        if isinstance(year, int):  # guessit gives a list for two years
+        # guessit gives a list for two years; a year that is the season is no year
+        if isinstance(year, int) and not (number or "").startswith(f"S{year}E"):
             named = signals.model_copy(update={"year": year})
     new_name = build_rename_target(
         signals=named, media_kind=media_kind, external_ids=external_ids,
@@ -1122,16 +1146,48 @@ def _move_atomic(src: Path, dst: Path) -> Optional[str]:
     return None
 
 
+def _second_run_target(*, path: Path, target: Path, signals: Signals,
+                       external_ids: Optional[Dict[str, Any]],
+                       pattern: Optional[str], folderize: bool,
+                       min_confidence: Optional[float]) -> Path:
+    """Where a second run would move the file that this run moves from *path*
+    to *target*: its name is that of *target*, its content that of *path*."""
+    content_ids = None
+    if target.suffix.lower() in AUDIO_EXTS:
+        file = LocalMediaFile(path=target, kind="music")
+        read = _mutagen_music_signals(path) or _parse_music_filename(target.stem)
+    else:
+        file = LocalMediaFile(path=target, kind="video")
+        read = _apply_ffprobe_overrides(extract_signals(file, probe=False), path)
+        content_ids = _embedded_ids_from_tags(_ffprobe_tags(path))
+    if extract_embedded_ids(str(target)) is None and content_ids is None:  # that run searches again
+        youtube_id = extract_youtube_id(target.name)
+        external_ids = None
+        if youtube_id is None or youtube_id == target.stem:
+            read, external_ids, _ = _search(read, file, min_confidence)
+        if external_ids is None and youtube_id is None:
+            return target  # no match, so that run moves nothing
+    media_kind = _media_kind(read)
+    return _plan_rename_target(
+        path=target, signals=read, media_kind=media_kind, external_ids=external_ids,
+        pattern=pattern, folderize=folderize,
+        number=_episode_number(target, read) if media_kind == "episodic" else None)
+
+
 def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
                   signals: Signals, media_kind: str,
                   external_ids: Optional[Dict[str, Any]],
                   dry_run: bool, rename_pattern: Optional[str],
                   rename_folder: bool,
                   journal_path: Optional[Path] = None,
-                  planned: Optional[Dict[Path, bool]] = None) -> "tuple[str, Optional[Path]]":
+                  min_confidence: Optional[float] = None,
+                  planned: Optional[Dict[Path, bool]] = None,
+                  rename_unstable: bool = False) -> "tuple[str, Optional[Path], str]":
     """Compute (and, unless dry_run, perform) the rename for one file.
 
-    Returns ``(rename_action, renamed_to)``. Never touches the media file's
+    Returns ``(rename_action, renamed_to, reason)``; the reason is that of
+    ``"skipped-unstable"``, which ``rename_unstable`` turns off.
+    Never touches the media file's
     content — only its name/location. Never raises: any move failure is
     captured as ``("error", None)``.
 
@@ -1145,13 +1201,13 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
     free, so a later file meets them as in a real run.
     """
     if not matched:
-        return "skipped-unmatched", None
+        return "skipped-unmatched", None, ""
 
     number = None
     if media_kind == "episodic":
         number = _episode_number(path, signals)
         if number is None and not rename_pattern:  # a name without it would not say which episode this is
-            return "skipped-no-number", None
+            return "skipped-no-number", None, ""
     target = _plan_rename_target(
         path=path, signals=signals, media_kind=media_kind,
         external_ids=external_ids, pattern=rename_pattern,
@@ -1159,8 +1215,26 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
     )
 
     # already correctly named/placed — nothing to move.
+    if target != path and not rename_unstable:
+        rerun = partial(
+            _second_run_target, path=path, signals=signals, external_ids=external_ids,
+            pattern=rename_pattern, folderize=rename_folder, min_confidence=min_confidence)
+        second = rerun(target=target)
+        if second != target:
+            # taken in its place when only punctuation differs and it still marks
+            # the episode, so nothing is lost
+            if (not _EPISODES_RE.search(second.name)
+                    or re.sub(r"[\W_]", "", str(second)) != re.sub(r"[\W_]", "", str(target))
+                    or rerun(target=second) != second):
+                later = second.name if second.parent == target.parent else str(second)
+                return "skipped-unstable", None, (
+                    f"{path.name!r} would become {target.name!r}, and a second run would make "
+                    f"{later!r} of it; change --rename-pattern, or use --rename-unstable")
+            target = second
+
+    # already correctly named/placed — nothing to move.
     if target == path:
-        return ("would-rename" if dry_run else "renamed"), target
+        return ("would-rename" if dry_run else "renamed"), target, ""
 
     planned = {} if planned is None else planned
     target_exists = planned.get(target)  # None: no planned move touches the name
@@ -1172,15 +1246,15 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
             except OSError:
                 target_exists = True
     if target_exists:
-        return "skipped-exists", None
+        return "skipped-exists", None, ""
 
     if dry_run:
         planned[target], planned[path] = True, False
-        return "would-rename", target
+        return "would-rename", target, ""
 
     error = _move_atomic(path, target)
     if error is not None:
-        return "error", None
+        return "error", None, ""
 
     tags_record: Dict[str, str] = {}
     old_tags, new_tags = _tags_backup(path), _tags_backup(target)
@@ -1209,7 +1283,7 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
                         "old_path": str(path), "new_path": str(target),
                         "old_nfo": None, "new_nfo": None, **tags_record,
                     })
-                return "renamed", target
+                return "renamed", target, ""
         nfo_error = _move_atomic(nfo_path, nfo_target)
         if nfo_error is not None:
             LOG.warning("rename: failed to move nfo %s -> %s: %s",
@@ -1226,7 +1300,7 @@ def _apply_rename(*, path: Path, nfo_path: Optional[Path], matched: bool,
             **tags_record,
         })
 
-    return "renamed", target
+    return "renamed", target, ""
 
 
 def _media_kind(signals: Signals) -> str:
@@ -1245,6 +1319,46 @@ def _confident(result, min_confidence: Optional[float]) -> bool:
         m.confidence >= min_confidence for m in result.accepted)
 
 
+def _search(signals: Signals, file: LocalMediaFile, min_confidence: Optional[float]
+            ) -> "tuple[Signals, Optional[Dict[str, Any]], str]":
+    """Search the catalogues for *file*: ``(signals, external ids, note)``,
+    the ids ``None`` when nothing matches."""
+    def found(query: Signals) -> "tuple[Signals, Optional[Dict[str, Any]]]":
+        result = resolve(query)
+        if result.signals is not None and result.external_ids is not None:
+            ids = {k: v for k, v in result.external_ids.model_dump().items()
+                   if v and k != "extra"}
+            if ids and _confident(result, min_confidence):
+                return result.signals, ids
+        return query, None
+
+    ids: Optional[Dict[str, Any]] = None
+    note = ""
+    original_title = signals.title
+    try:
+        signals, ids = found(signals)
+    except Exception as exc:
+        # A provider failure (network, missing key, bad response) must never
+        # abort the run — the file gets a filename-only nfo.
+        LOG.warning("metadatarr resolve failed for %s: %s", file.path, exc)
+        note = f"resolve failed: {exc}"
+
+    # guessit can drop a " - Subtitle" tail from the title ("The Lord of the
+    # Rings - The Two Towers (2002)"), so a video that does not match is
+    # searched once more with the fuller title.
+    if ids is None and file.kind == "video":
+        alt_title = _full_title_candidate(file.path.stem)
+        if alt_title and alt_title != original_title:
+            try:
+                alt_signals, ids = found(signals.model_copy(update={"title": alt_title}))
+                if ids is not None:
+                    signals, note = alt_signals, "matched (full-title retry)"
+            except Exception as exc:
+                LOG.warning("metadatarr resolve (full-title retry) failed for %s: %s",
+                            file.path, exc)
+    return signals, ids, note
+
+
 def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
             dry_run: bool = False, min_confidence: Optional[float] = None,
             rename: bool = False, rename_pattern: Optional[str] = None,
@@ -1252,7 +1366,8 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
             force: bool = False,
             rename_journal: Optional[Path] = None,
             write_tags: bool = False, backup_tags: bool = False,
-            planned_renames: Optional[Dict[Path, bool]] = None) -> TagResult:
+            planned_renames: Optional[Dict[Path, bool]] = None,
+            rename_unstable: bool = False) -> TagResult:
     """Resolve *file* via metadatarr and write (or preview) its ``.nfo``.
 
     Never raises: any failure to read/resolve the file is captured in the
@@ -1277,6 +1392,8 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
       nothing is moved.
     - Collision-safe: an existing, different file at the target path is
       never overwritten (``rename_action="skipped-exists"``).
+    - A name that a second run would change is not taken
+      (``rename_action="skipped-unstable"``) unless ``rename_unstable``.
     - Atomic within a filesystem (``os.replace``); a cross-filesystem move
       is reported as an error rather than partially completed.
     - Never edits file *content* — only name/location.
@@ -1403,52 +1520,8 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
     # a bare 11-character name can be a title (``Oppenheimer``), so the
     # title search comes first for it
     elif youtube_id is None or youtube_id == file.path.stem:
-        original_title = signals.title
-        try:
-            result = resolve(signals)
-            if result.signals is not None and result.external_ids is not None:
-                ids_dict = {
-                    k: v for k, v in result.external_ids.model_dump().items()
-                    if v and k != "extra"
-                }
-                if ids_dict and _confident(result, min_confidence):
-                    external_ids = ids_dict
-                    matched = True
-                    signals = result.signals
-        except Exception as exc:
-            # A provider failure (network, missing key, bad response) must
-            # never abort the run — fall through and write a filename-only
-            # nfo.
-            LOG.warning("metadatarr resolve failed for %s: %s", file.path, exc)
-            note = f"resolve failed: {exc}"
-
-        # Subtitle-truncation fallback (bounded to one extra resolve() call):
-        # guessit can drop a " - Subtitle" tail from the title (e.g. "The
-        # Lord of the Rings - The Two Towers (2002)" -> title "The Lord of
-        # the Rings"), which then fails to resolve even though the full
-        # title matches fine. Retry once against the fuller title — derived
-        # independently from the filename, see `_full_title_candidate` — only
-        # when the first attempt found nothing.
-        if not matched and file.kind == "video":
-            alt_title = _full_title_candidate(file.path.stem)
-            if alt_title and alt_title != original_title:
-                alt_signals = signals.model_copy(update={"title": alt_title})
-                try:
-                    alt_result = resolve(alt_signals)
-                    if alt_result.signals is not None and alt_result.external_ids is not None:
-                        alt_ids_dict = {
-                            k: v for k, v in alt_result.external_ids.model_dump().items()
-                            if v and k != "extra"
-                        }
-                        if alt_ids_dict and _confident(alt_result, min_confidence):
-                            external_ids = alt_ids_dict
-                            matched = True
-                            signals = alt_result.signals
-                            note = "matched (full-title retry)"
-                except Exception as exc:
-                    LOG.warning(
-                        "metadatarr resolve (full-title retry) failed for %s: %s",
-                        file.path, exc)
+        signals, external_ids, note = _search(signals, file, min_confidence)
+        matched = external_ids is not None
 
         # Music fingerprint fallback: a music file that couldn't be matched by
         # embedded tags / filename (obscure or mistagged) can often still be
@@ -1522,16 +1595,19 @@ def tag_file(file: LocalMediaFile, *, write_nfo: bool = True,
         nonlocal note
         if not rename:
             return "off", None
-        outcome = _apply_rename(
+        action, renamed_to, reason = _apply_rename(
             path=file.path, nfo_path=nfo_path_for_rename, matched=matched,
             signals=signals, media_kind=media_kind, external_ids=external_ids,
             dry_run=dry_run, rename_pattern=rename_pattern,
             rename_folder=rename_folder, journal_path=rename_journal,
-            planned=planned_renames,
+            planned=planned_renames, min_confidence=min_confidence,
+            rename_unstable=rename_unstable,
         )
-        if outcome[0] == "skipped-no-number":
+        if action == "skipped-no-number":
             note = f"{note or 'matched'}; not renamed: no episode number or date in the name"
-        return outcome
+        elif reason:
+            note = f"{note or 'matched'}; not renamed: {reason}"
+        return action, renamed_to
 
     def _do_write_tags() -> "tuple[str, str]":
         if not write_tags:
@@ -1604,7 +1680,8 @@ def tag_library(root: str, *, media: str = "both", write_nfo: bool = True,
                 incremental: bool = False, force: bool = False,
                 stats: Optional[Dict[str, int]] = None,
                 rename_journal: Optional[str] = None,
-                write_tags: bool = False, backup_tags: bool = False) -> List[TagResult]:
+                write_tags: bool = False, backup_tags: bool = False,
+                rename_unstable: bool = False) -> List[TagResult]:
     """Scan *root* and tag every discovered media file.
 
     ``skip_extras`` (default ``True``) excludes Jellyfin/Kodi local-extras
@@ -1615,7 +1692,8 @@ def tag_library(root: str, *, media: str = "both", write_nfo: bool = True,
 
     ``rename`` (default ``False``, opt-in and DESTRUCTIVE — it moves user
     files) additionally renames/organizes each confidently-matched file;
-    see :func:`tag_file` for the full safety contract.
+    see :func:`tag_file` for the full safety contract. ``rename_unstable``
+    also takes a name that a second run would change.
 
     ``incremental`` (default ``False``) skips already-tagged files
     without resolving/enriching (no network) — see :func:`tag_file`. A
@@ -1653,7 +1731,8 @@ def tag_library(root: str, *, media: str = "both", write_nfo: bool = True,
                           incremental=incremental, force=force,
                           rename_journal=journal_path,
                           write_tags=write_tags, backup_tags=backup_tags,
-                          planned_renames=planned_renames)
+                          planned_renames=planned_renames,
+                          rename_unstable=rename_unstable)
         if incremental and result.note == "already tagged (incremental)" and stats is not None:
             stats["skipped_existing"] = stats.get("skipped_existing", 0) + 1
         results.append(result)
@@ -1671,7 +1750,8 @@ def watch_library(root: str, *, interval: float, media: str = "both",
                   rename_folder: bool = False,
                   rename_journal: Optional[str] = None,
                   stop_event: Optional[threading.Event] = None,
-                  on_cycle: Optional[Any] = None) -> Dict[str, int]:
+                  on_cycle: Optional[Any] = None,
+                  rename_unstable: bool = False) -> Dict[str, int]:
     """Poll *root* every ``interval`` seconds, tagging only new/untagged files.
 
     Each cycle runs :func:`tag_library` with ``incremental=True`` (and
@@ -1716,6 +1796,7 @@ def watch_library(root: str, *, interval: float, media: str = "both",
                 rename_folder=rename_folder,
                 incremental=True, force=False,
                 stats=cycle_stats, rename_journal=rename_journal,
+                rename_unstable=rename_unstable,
             )
             tagged = sum(1 for r in results if r.action == "wrote")
             errors = sum(1 for r in results if r.action == "error")

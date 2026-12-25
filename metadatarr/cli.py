@@ -62,6 +62,7 @@ def cmd_tag_library(args: argparse.Namespace) -> int:
         rename=args.rename,
         rename_pattern=args.rename_pattern,
         rename_folder=args.rename_folder,
+        rename_unstable=args.rename_unstable,
         incremental=args.incremental,
         force=args.force,
         stats=stats,
@@ -93,7 +94,8 @@ def cmd_tag_library(args: argparse.Namespace) -> int:
             renamed += 1
         elif r.rename_action == "would-rename":
             would_rename += 1
-        elif r.rename_action in ("skipped-unmatched", "skipped-exists", "skipped-no-number"):
+        elif r.rename_action in ("skipped-unmatched", "skipped-exists", "skipped-no-number",
+                                    "skipped-unstable"):
             rename_skipped += 1
         if r.tags_written == "written":
             tags_written += 1
@@ -143,6 +145,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
         rename=args.rename,
         rename_pattern=args.rename_pattern,
         rename_folder=args.rename_folder,
+        rename_unstable=args.rename_unstable,
         rename_journal=args.rename_journal,
         stop_event=stop_event,
         on_cycle=_on_cycle,
@@ -246,6 +249,9 @@ def build_parser() -> argparse.ArgumentParser:
                        help="with --rename: also move the file into a "
                             "'Title (Year)/' folder (Jellyfin movie-folder "
                             "layout). Off by default (renames in place).")
+    p_tag.add_argument("--rename-unstable", action="store_true",
+                       help="with --rename: also take a name that a second run "
+                            "would change. Off by default.")
     p_tag.add_argument("--incremental", action="store_true",
                        help="fast re-run over a huge library: skip a file "
                             "that's already tagged (its .nfo sidecar "
@@ -318,6 +324,7 @@ def build_parser() -> argparse.ArgumentParser:
                               "tag-library --rename for the full safety contract.")
     p_watch.add_argument("--rename-pattern", default=None)
     p_watch.add_argument("--rename-folder", action="store_true")
+    p_watch.add_argument("--rename-unstable", action="store_true")
     p_watch.add_argument("--rename-journal", default=None)
     p_watch.set_defaults(func=cmd_watch)
 

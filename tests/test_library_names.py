@@ -99,8 +99,11 @@ def test_a_dry_run_sees_the_name_that_an_earlier_move_frees(tmp_path, monkeypatc
     _file(tmp_path / "Inception (2010).mkv", b"old")
     _file(tmp_path / "z.mkv", b"new")
     monkeypatch.setattr(library, "resolve", lambda signals, **kw: _Result(
-        Signals(title="Inception" if signals.title == "z" else "Other", year=2010, medium=MediaType.MOVIE),
+        Signals(title="Inception" if signals.title in ("z", "Inception") else "Other", year=2010, medium=MediaType.MOVIE),
         {"tmdb_movie": 1}))
+    # the container title of "a" keeps it apart from "z", which takes its name
+    monkeypatch.setattr(library, "_ffprobe_tags",
+                        lambda path: {"title": "Other"} if path.read_bytes() == b"old" else {})
     monkeypatch.setattr(library, "build_rename_target", lambda *, signals, **kw: (
         "Inception (2010).mkv" if signals.title == "Inception" else "Other.mkv"))
     dry = _actions(library.tag_library(str(tmp_path), rename=True, dry_run=True))

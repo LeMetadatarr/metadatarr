@@ -110,13 +110,14 @@ class KindedProviderMatch(ProviderMatch, SearchCandidate):
 
 def flat_ids(external_ids: ExternalIds) -> Dict[str, str]:
     """``{scheme: value}`` from an :class:`ExternalIds`: every set scalar
-    field plus every ``extra`` entry, values as strings."""
+    field plus each scalar ``extra`` entry that fits its field, values as
+    strings."""
     out: Dict[str, str] = {}
     dumped: Dict[str, Any] = external_ids.model_dump(exclude_none=True)
     extra = dumped.pop("extra", None) or {}
     for key, value in {**extra, **dumped}.items():  # the typed field wins
         if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value).strip():
-            if key in dumped or is_id(key, value):
+            if key in dumped or key not in ExternalIds.model_fields or is_id(key, value):
                 out[key] = str(value)
     return out
 
