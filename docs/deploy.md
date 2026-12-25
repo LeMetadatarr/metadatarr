@@ -40,7 +40,7 @@ All are optional. The providers that need no key work without them.
 | `METADATARR_RATE_LIMIT_BURST` | requests allowed at once before the limit applies (default: the per-minute rate) |
 | `METADATARR_AUDIO_ROOTS` | directories (separated by `:`) that `/api/v1/identify/audio?path=` may read. Unset = uploads only |
 | `METADATARR_MAX_UPLOAD_BYTES` | largest audio upload or path-read file accepted (default 50 MiB) |
-| `METADATARR_MAX_BODY_BYTES` | largest body of each other `POST` request (default 1 MiB) |
+| `METADATARR_MAX_BODY_BYTES` | largest body of each other `POST` request (default 4 MiB) |
 | `METADATARR_CATALOG_CACHE_TTL` | seconds the lookup, credits, person, extras and variants answers are kept in memory (default 3600). Also their `max-age` |
 | `METADATARR_CATALOG_CACHE_SIZE` | most answers kept in that cache (default 1000. `0` = no cache) |
 | `METADATARR_CATALOG_TIMEOUT` | seconds each provider gets to answer a lookup, credits, person, extras or variants question (default 10) |
@@ -146,7 +146,8 @@ once the body passes the limit.
 
 Each other `POST` request, the JSON routes and `/ui/resolve` included, gets
 `413` when its body is larger than `METADATARR_MAX_BODY_BYTES`. A batch of 100
-tracks is about 16 kB.
+tracks is about 16 kB. A script that sends larger batches can raise the
+variable.
 
 The client address is the TCP peer. `metadatarr serve` starts uvicorn with proxy headers off, so a client cannot
 claim an exempt address with `X-Forwarded-For`. If you embed `create_app()`

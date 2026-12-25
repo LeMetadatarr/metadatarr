@@ -16,6 +16,7 @@ from metadatarr.server.app import create_app  # noqa: E402
 from metadatarr.server.config import ServerConfig, ServerConfigError  # noqa: E402
 
 MIB = 1024 * 1024
+LIMIT = 4 * MIB
 JSON_PATHS = [
     "/resolve", "/api/v1/resolve", "/api/v1/resolve/batch", "/candidates",
     "/api/v1/candidates", "/api/v1/identify/video", "/enrich", "/api/v1/enrich",
@@ -58,9 +59,9 @@ def post_in_chunks(app, path: str, content_type: str, chunks: List[bytes],
 
 
 @pytest.mark.parametrize("path", JSON_PATHS + ["/ui/resolve"])
-def test_a_body_above_one_mebibyte_is_refused_on_each_post_route(path):
+def test_a_body_above_four_mebibytes_is_refused_on_each_post_route(path):
     r = TestClient(create_app(ServerConfig())).post(
-        path, content=b" " * (MIB + 1), headers={"content-type": JSON})
+        path, content=b" " * (LIMIT + 1), headers={"content-type": JSON})
 
     assert r.status_code == 413
     assert r.json() == {"detail": "request body too large"}
@@ -81,33 +82,34 @@ def test_a_body_with_no_length_is_read_only_to_the_limit(path, content_type, roo
 
 def test_a_file_part_on_the_web_form_is_refused_too():
     r = TestClient(create_app(ServerConfig())).post(
-        "/ui/resolve", data={"title": "a"}, files={"x": ("x", b"a" * (2 * MIB))})
+        "/ui/resolve", data={"title": "a"}, files={"x": ("x", b"a" * (5 * MIB))})
 
     assert r.status_code == 413
 
 
 def test_a_full_batch_with_long_values_is_far_below_the_limit():
-    item = {"title": "t" * 300, "artist": "a" * 300, "aka": ["k" * 100] * 10,
+    # json.dumps writes each of these characters as six bytes.
+    item = {"title": "曲" * 300, "artist": "歌" * 300, "aka": ["別" * 20] * 100,
             "year": 1973, "medium": "music"}
     body = json.dumps({"items": [item] * 100}).encode()
 
     r = TestClient(create_app(ServerConfig())).post(
         "/api/v1/resolve/batch", content=body, headers={"content-type": JSON})
 
-    assert 150_000 < len(body) < MIB / 4
+    assert MIB < len(body) < LIMIT / 2
     assert r.status_code == 200
     assert len(r.json()["results"]) == 100
 
 
 def test_the_limit_comes_from_the_environment():
-    config = ServerConfig.from_env({"METADATARR_MAX_BODY_BYTES": "3000000"})
-    body = json.dumps({"title": "a" * (2 * MIB)}).encode()
+    config = ServerConfig.from_env({"METADATARR_MAX_BODY_BYTES": "8000000"})
+    body = json.dumps({"title": "a" * (5 * MIB)}).encode()
 
     r = TestClient(create_app(config)).post(
         "/api/v1/candidates", content=body, headers={"content-type": JSON})
 
     assert r.status_code == 200
-    assert ServerConfig.from_env({}).max_body_bytes == MIB
+    assert ServerConfig.from_env({}).max_body_bytes == LIMIT
     with pytest.raises(ServerConfigError, match="METADATARR_MAX_BODY_BYTES"):
         ServerConfig.from_env({"METADATARR_MAX_BODY_BYTES": "0"})
 

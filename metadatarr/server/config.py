@@ -23,7 +23,7 @@ PRIVATE_NETWORKS: Tuple[str, ...] = (
 )
 
 DEFAULT_MAX_UPLOAD_BYTES = 50 * 1024 * 1024
-DEFAULT_MAX_BODY_BYTES = 1024 * 1024
+DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024
 
 
 class ServerConfigError(ValueError):
