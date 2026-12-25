@@ -19,11 +19,15 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+import requests
+
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+from metadatarr.resolve.providers._audiodb_client import AudioDBClient
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
-from mediavocab import MediaType, PlaybackModality
+from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, match_quality
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.audiodb")
 
@@ -31,14 +35,10 @@ LOG = logging.getLogger("metadatarr.resolve.providers.audiodb")
 class AudioDBProvider(MetadataProvider):
     name = "audiodb"
     media = {MediaType.MUSIC}
-    modality = {PlaybackModality.AUDIO}
+    playback_type = {PlaybackType.AUDIO}
 
     def __init__(self) -> None:
-        from metadatarr.client import AudioDBClient
         self._client = AudioDBClient()
-
-    def is_available(self) -> bool:
-        return True  # no auth, no optional deps
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
@@ -49,8 +49,15 @@ class AudioDBProvider(MetadataProvider):
         artist_query = signals.artist or ""
         try:
             tracks = self._client.search_track(artist_query, signals.title)
+        except requests.RequestException as exc:
+            report_failure(exc)
+            LOG.warning("audiodb search_track failed query=%r artist=%r: %s",
+                        signals.title, artist_query, exc)
+            return None
         except Exception as exc:
-            LOG.warning("audiodb search_track failed: %s", exc)
+            report_failure(exc)
+            LOG.exception("audiodb search_track unexpected error query=%r artist=%r",
+                          signals.title, artist_query)
             return None
 
         if not tracks:
@@ -127,7 +134,13 @@ class AudioDBProvider(MetadataProvider):
         if mbid_artist:
             try:
                 artist = self._client.get_artist_by_mbid(mbid_artist)
-            except Exception:
+            except requests.RequestException as exc:
+                report_failure(exc)
+                LOG.warning("audiodb get_artist_by_mbid failed mbid=%r: %s", mbid_artist, exc)
+                artist = None
+            except Exception as exc:
+                report_failure(exc)
+                LOG.exception("audiodb get_artist_by_mbid unexpected error mbid=%r", mbid_artist)
                 artist = None
             if artist is not None and getattr(artist, "id", None):
                 out_extra["audiodb_artist_id"] = str(artist.id)
@@ -136,7 +149,13 @@ class AudioDBProvider(MetadataProvider):
         if mbid_release:
             try:
                 album = self._client.get_album_by_mbid(mbid_release)
-            except Exception:
+            except requests.RequestException as exc:
+                report_failure(exc)
+                LOG.warning("audiodb get_album_by_mbid failed mbid=%r: %s", mbid_release, exc)
+                album = None
+            except Exception as exc:
+                report_failure(exc)
+                LOG.exception("audiodb get_album_by_mbid unexpected error mbid=%r", mbid_release)
                 album = None
             if album is not None and getattr(album, "id", None):
                 out_extra["audiodb_album_id"] = str(album.id)
@@ -153,7 +172,13 @@ class AudioDBProvider(MetadataProvider):
         if mbid_recording:
             try:
                 track = self._client.get_track_by_mbid(mbid_recording)
-            except Exception:
+            except requests.RequestException as exc:
+                report_failure(exc)
+                LOG.warning("audiodb get_track_by_mbid failed mbid=%r: %s", mbid_recording, exc)
+                track = None
+            except Exception as exc:
+                report_failure(exc)
+                LOG.exception("audiodb get_track_by_mbid unexpected error mbid=%r", mbid_recording)
                 track = None
             if track is not None and getattr(track, "id", None):
                 out_extra["audiodb_track_id"] = str(track.id)

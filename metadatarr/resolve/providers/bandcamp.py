@@ -27,13 +27,16 @@ from urllib.parse import urljoin
 
 import requests
 
-from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+from metadatarr.client import fetchable_url
+from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
+from metadatarr.transport import make_session, report_failure
 from mediavocab.models import ExternalIds
-from mediavocab import MediaType, PlaybackModality
+from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals
 
 LOG = logging.getLogger("metadatarr.resolve.providers.bandcamp")
+_SESSION = make_session()
 
 
 def _safe_int_year(value) -> Optional[int]:
@@ -94,44 +97,39 @@ def confirm_track_url(url: str, *, timeout: float = 10.0) -> bool:
     if not url:
         return False
     try:
-        resp = requests.head(url, allow_redirects=True, timeout=timeout)
-    except requests.RequestException:
+        resp = _SESSION.head(url, allow_redirects=True, timeout=timeout)
+    except requests.RequestException as exc:
+        report_failure(exc)
         return False
     return 200 <= resp.status_code < 400
 
 
-class BandcampProvider(MetadataProvider):
+class BandcampProvider(ScraperBackedProvider):
     name = "bandcamp"
     media = {MediaType.MUSIC}
-    modality = {PlaybackModality.AUDIO}
+    playback_type = {PlaybackType.AUDIO}
 
-    def __init__(self) -> None:
-        try:
-            from py_bandcamp import BandCamp  # noqa: WPS433
-            self._client = BandCamp()
-            self._available = True
-        except ImportError:
-            self._client = None
-            self._available = False
-        except Exception as exc:  # pragma: no cover
-            LOG.warning("py_bandcamp init failed: %s", exc)
-            self._client = None
-            self._available = False
+    @staticmethod
+    def _make_client():
+        from py_bandcamp import BandCamp  # noqa: WPS433
+        return BandCamp()
 
-    def is_available(self) -> bool:
-        return self._available
+    client_factory = _make_client
 
-    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
-        if not (self._available and signals.title):
-            return None
-        if signals.medium and signals.medium != MediaType.MUSIC:
+    def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+        if not signals.title:
             return None
 
         query = f"{signals.artist} {signals.title}" if signals.artist else signals.title
         try:
             hits = list(self._client.search_tracks(query))
+        except requests.RequestException as exc:
+            report_failure(exc)
+            LOG.warning("bandcamp search failed query=%r: %s", query, exc)
+            return None
         except Exception as exc:
-            LOG.warning("bandcamp search failed: %s", exc)
+            report_failure(exc)
+            LOG.exception("bandcamp search unexpected error query=%r", query)
             return None
 
         if not hits:
@@ -237,9 +235,9 @@ class BandcampProvider(MetadataProvider):
             return None
 
         urls = external_ids.extra
-        artist_url = urls.get("bandcamp_artist_url")
-        track_url = urls.get("bandcamp_track_url")
-        album_url = urls.get("bandcamp_album_url")
+        artist_url = fetchable_url(urls, "bandcamp_artist_url")
+        track_url = fetchable_url(urls, "bandcamp_track_url")
+        album_url = fetchable_url(urls, "bandcamp_album_url")
         if not (artist_url or track_url or album_url):
             return None
 
@@ -254,6 +252,7 @@ class BandcampProvider(MetadataProvider):
                 a = BandcampArtist.from_url(artist_url)
                 band_id = getattr(a, "band_id", None)
             except Exception as exc:
+                report_failure(exc)
                 LOG.debug("bandcamp artist from_url failed: %s", exc)
                 band_id = None
             if band_id:
@@ -264,6 +263,7 @@ class BandcampProvider(MetadataProvider):
                 from py_bandcamp import BandcampTrack  # noqa: WPS433
                 t = BandcampTrack.from_url(track_url)
             except Exception as exc:
+                report_failure(exc)
                 LOG.warning("bandcamp track from_url failed: %s", exc)
                 t = None
             if t is not None:
@@ -279,6 +279,7 @@ class BandcampProvider(MetadataProvider):
                 from py_bandcamp import BandcampAlbum  # noqa: WPS433
                 a = BandcampAlbum.from_url(album_url)
             except Exception as exc:
+                report_failure(exc)
                 LOG.warning("bandcamp album from_url failed: %s", exc)
                 a = None
             if a is not None:

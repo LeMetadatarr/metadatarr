@@ -15,8 +15,9 @@ from typing import Optional
 
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
 from mediavocab.models import ExternalIds
-from mediavocab import MediaType, PlaybackModality
+from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, match_quality
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.bluray_com")
 
@@ -24,14 +25,11 @@ LOG = logging.getLogger("metadatarr.resolve.providers.bluray_com")
 class BlurayComProvider(MetadataProvider):
     name = "bluray_com"
     media = {MediaType.MOVIE, MediaType.EPISODIC_SERIES}
-    modality = {PlaybackModality.VIDEO}
+    playback_type = {PlaybackType.VIDEO}
 
     def __init__(self) -> None:
         from metadatarr.client import BlurayComClient
         self._client = BlurayComClient()
-
-    def is_available(self) -> bool:
-        return True
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
@@ -40,6 +38,7 @@ class BlurayComProvider(MetadataProvider):
         try:
             hits = self._client.search(signals.title)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("blu-ray.com search failed: %s", exc)
             return None
 

@@ -20,11 +20,15 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+import requests
+
+from metadatarr.client import fetchable_url
+from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
-from mediavocab import MediaType, PlaybackModality
+from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.soundcloud")
 
@@ -43,38 +47,32 @@ def _attr(obj, *names):
     return None
 
 
-class SoundCloudProvider(MetadataProvider):
+class SoundCloudProvider(ScraperBackedProvider):
     name = "soundcloud"
     media = {MediaType.MUSIC}
-    modality = {PlaybackModality.AUDIO}
+    playback_type = {PlaybackType.AUDIO}
 
-    def __init__(self) -> None:
-        try:
-            from nuvem_de_som import SoundCloud  # noqa: WPS433
-            self._client = SoundCloud()
-            self._available = True
-        except ImportError:
-            self._client = None
-            self._available = False
-        except Exception as exc:  # pragma: no cover
-            LOG.warning("nuvem_de_som init failed: %s", exc)
-            self._client = None
-            self._available = False
+    @staticmethod
+    def _make_client():
+        from nuvem_de_som import SoundCloud  # noqa: WPS433
+        return SoundCloud()
 
-    def is_available(self) -> bool:
-        return self._available
+    client_factory = _make_client
 
-    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
-        if not (self._available and signals.title):
-            return None
-        if signals.medium and signals.medium != MediaType.MUSIC:
+    def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+        if not signals.title:
             return None
 
         query = f"{signals.artist} {signals.title}" if signals.artist else signals.title
         try:
             hits = list(self._client.search_tracks(query))
+        except requests.RequestException as exc:
+            report_failure(exc)
+            LOG.warning("soundcloud search failed query=%r: %s", query, exc)
+            return None
         except Exception as exc:
-            LOG.warning("soundcloud search failed: %s", exc)
+            report_failure(exc)
+            LOG.exception("soundcloud search unexpected error query=%r", query)
             return None
 
         if not hits:
@@ -173,8 +171,8 @@ class SoundCloudProvider(MetadataProvider):
             return None
 
         urls = external_ids.extra
-        artist_url = urls.get("soundcloud_artist_url")
-        track_url = urls.get("soundcloud_track_url")
+        artist_url = fetchable_url(urls, "soundcloud_artist_url")
+        track_url = fetchable_url(urls, "soundcloud_track_url")
         if not (artist_url or track_url):
             return None
 
@@ -184,6 +182,7 @@ class SoundCloudProvider(MetadataProvider):
             try:
                 user = self._client.resolve_user(artist_url)
             except Exception as exc:
+                report_failure(exc)
                 LOG.debug("soundcloud resolve_user failed: %s", exc)
                 user = None
             if user is not None and user.get("user_id") is not None:
@@ -198,6 +197,7 @@ class SoundCloudProvider(MetadataProvider):
             except AttributeError:
                 track = None
             except Exception as exc:
+                report_failure(exc)
                 LOG.debug("soundcloud resolve_track failed: %s", exc)
                 track = None
             if track is not None:

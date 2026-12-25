@@ -16,7 +16,7 @@ which were dropped, and how confident the final answer is.
 
 Requirements::
 
-    pip install metadatarr   # tutubo is a required dependency
+    uv pip install --prerelease=allow metadatarr   # tutubo is a required dependency
 
 Run it::
 
@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from typing import Optional
 
-from tutubo import Channel, classify_video_dict
+from tutubo import Channel, classify_video
 
 from metadatarr.resolve import MediaType, Signals, consolidate, search
 from metadatarr.resolve.base import ProviderMatch
@@ -139,22 +139,18 @@ def _fetch_videos(channel_url: str, max_videos: int) -> list:
 
 def _infer_medium(video) -> MediaType:
     """Use tutubo's classifier to derive a metadatarr MediaType from a Video object."""
-    ctype = classify_video_dict({
-        "title":       video.title or "",
-        "description": getattr(video, "description", "") or "",
-        "length":      getattr(video, "length", 0) or 0,
-        "is_live":     getattr(video, "is_live", False),
-    })
-    medium_str = ctype.to_medium()
-    try:
-        return MediaType(medium_str)
-    except ValueError:
-        return MediaType.OTHER
+    result = classify_video(
+        video.title or "",
+        description=getattr(video, "description", "") or "",
+        length=getattr(video, "length", 0) or 0,
+        is_live=getattr(video, "is_live", False),
+    )
+    return result.media_type or MediaType.GENERIC
 
 
 def _resolve_title(clean_title: str,
                    year: Optional[int],
-                   medium: MediaType = MediaType.OTHER) -> tuple[list, list[tuple[float, ProviderMatch]]]:
+                   medium: MediaType = MediaType.GENERIC) -> tuple[list, list[tuple[float, ProviderMatch]]]:
     """Search all active providers and return (raw_candidates, ranked_scored)."""
     sig        = Signals(title=clean_title, year=year, medium=medium)
     candidates = search(sig)

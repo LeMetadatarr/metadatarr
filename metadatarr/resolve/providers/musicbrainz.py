@@ -6,24 +6,24 @@ from typing import List, Optional
 
 import requests
 
+from metadatarr.version import __version__
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+from metadatarr.transport import make_session, report_failure
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
-from mediavocab import MediaType, PlaybackModality
+from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, match_quality
 
 LOG = logging.getLogger("metadatarr.resolve.providers.musicbrainz")
 _BASE = "https://musicbrainz.org/ws/2"
-_UA = "metadatarr/0.1 (+https://github.com/TigreGotico/metadatarr)"
+_UA = f"metadatarr/{__version__} (+https://github.com/LeMetadatarr/metadatarr)"
+_SESSION = make_session()
 
 
 class MusicBrainzProvider(MetadataProvider):
     name = "musicbrainz"
     media = {MediaType.MUSIC}
-    modality = {PlaybackModality.AUDIO}
-
-    def is_available(self) -> bool:
-        return True
+    playback_type = {PlaybackType.AUDIO}
 
     def _search(self, signals: Signals) -> List[dict]:
         if not (signals.title and signals.artist):
@@ -35,14 +35,10 @@ class MusicBrainzProvider(MetadataProvider):
             "fmt": "json",
             "limit": 5,
         }
-        try:
-            resp = requests.get(f"{_BASE}/recording", params=params,
-                                headers={"User-Agent": _UA}, timeout=20)
-            resp.raise_for_status()
-            return resp.json().get("recordings") or []
-        except requests.RequestException as e:
-            LOG.warning("MusicBrainz lookup failed: %s", e)
-            return []
+        resp = _SESSION.get(f"{_BASE}/recording", params=params,
+                            headers={"User-Agent": _UA}, timeout=20)
+        resp.raise_for_status()
+        return resp.json().get("recordings") or []
 
     def _build_match(self, rec: dict, signals: Signals) -> ProviderMatch:
         confidence = float(rec.get("score", 0)) / 100.0
@@ -99,7 +95,12 @@ class MusicBrainzProvider(MetadataProvider):
         )
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
-        recordings = self._search(signals)
+        try:
+            recordings = self._search(signals)
+        except requests.RequestException as e:
+            report_failure(e)
+            LOG.warning("MusicBrainz lookup failed: %s", e)
+            return None
         if not recordings:
             return None
         return self._build_match(recordings[0], signals)
@@ -144,7 +145,7 @@ class MusicBrainzProvider(MetadataProvider):
         endpoint. Returns ``None`` on any error so callers can fall through
         to other enrichment paths."""
         try:
-            resp = requests.get(
+            resp = _SESSION.get(
                 f"{_BASE}/{kind}/{mbid}",
                 params={"inc": inc, "fmt": "json"},
                 headers={"User-Agent": _UA}, timeout=20,
@@ -152,6 +153,7 @@ class MusicBrainzProvider(MetadataProvider):
             resp.raise_for_status()
             return resp.json()
         except requests.RequestException as e:
+            report_failure(e)
             LOG.warning("MusicBrainz %s fetch failed: %s", kind, e)
             return None
 
@@ -216,7 +218,7 @@ class MusicBrainzProvider(MetadataProvider):
         if not mbrgid:
             return []
         try:
-            resp = requests.get(
+            resp = _SESSION.get(
                 f"{_BASE}/release",
                 params={"release-group": mbrgid, "fmt": "json", "limit": 100},
                 headers={"User-Agent": _UA}, timeout=20,
@@ -224,6 +226,7 @@ class MusicBrainzProvider(MetadataProvider):
             resp.raise_for_status()
             releases = resp.json().get("releases") or []
         except requests.RequestException as e:
+            report_failure(e)
             LOG.warning("MusicBrainz release-group expand failed: %s", e)
             return []
         out = []

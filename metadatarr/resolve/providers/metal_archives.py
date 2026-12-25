@@ -17,35 +17,27 @@ from __future__ import annotations
 import logging
 from typing import List, Optional
 
-from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+from metadatarr.resolve.base import ProviderMatch, ScraperBackedProvider, register
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
-from mediavocab import MediaType, PlaybackModality
+from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, match_quality
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.metal_archives")
 
 
-class MetalArchivesProvider(MetadataProvider):
+class MetalArchivesProvider(ScraperBackedProvider):
     name = "metal_archives"
     media = {MediaType.MUSIC}
-    modality = {PlaybackModality.AUDIO}
+    playback_type = {PlaybackType.AUDIO}
 
-    def __init__(self) -> None:
-        try:
-            from pymetal import MetalArchives  # noqa: WPS433
-            self._client = MetalArchives()
-            self._available = True
-        except ImportError:
-            self._client = None
-            self._available = False
-        except Exception as exc:  # pragma: no cover — pymetal init failure
-            LOG.warning("pymetal init failed: %s", exc)
-            self._client = None
-            self._available = False
+    @staticmethod
+    def _make_client():
+        from pymetal import MetalArchives  # noqa: WPS433
+        return MetalArchives()
 
-    def is_available(self) -> bool:
-        return self._available
+    client_factory = _make_client
 
     # ------------------------------------------------------------------
     # Search
@@ -56,13 +48,9 @@ class MetalArchivesProvider(MetadataProvider):
             return []
         if signals.medium and signals.medium != MediaType.MUSIC:
             return []
-        try:
-            return list(self._client.search_songs(
-                song_title=signals.title, band_name=signals.artist,
-            ))
-        except Exception as exc:
-            LOG.warning("metal-archives song search failed: %s", exc)
-            return []
+        return list(self._client.search_songs(
+            song_title=signals.title, band_name=signals.artist,
+        ))
 
     def _build_match(self, hit, signals: Signals) -> ProviderMatch:
         # SongSearchHit (pymetal>=1.0): flat record, no nested band/release.
@@ -97,8 +85,13 @@ class MetalArchivesProvider(MetadataProvider):
     # Lookups
     # ------------------------------------------------------------------
 
-    def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
-        hits = self._search(signals)
+    def _lookup(self, signals: Signals) -> Optional[ProviderMatch]:
+        try:
+            hits = self._search(signals)
+        except Exception as exc:
+            report_failure(exc)
+            LOG.warning("metal-archives song search failed: %s", exc)
+            return None
         if not hits:
             return None
         return self._build_match(hits[0], signals)
@@ -174,6 +167,7 @@ class MetalArchivesProvider(MetadataProvider):
                 links = self._client.get_links(int(external_ids.metal_archives_band),
                                                entity_type="band")
             except Exception as exc:
+                report_failure(exc)
                 LOG.warning("metal-archives band links failed: %s", exc)
                 links = None
             self._absorb_links(links, out)
@@ -184,6 +178,7 @@ class MetalArchivesProvider(MetadataProvider):
                 links = self._client.get_links(int(external_ids.metal_archives_release),
                                                entity_type="album")
             except Exception as exc:
+                report_failure(exc)
                 LOG.warning("metal-archives release links failed: %s", exc)
                 links = None
             self._absorb_links(links, out)

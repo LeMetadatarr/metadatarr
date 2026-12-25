@@ -17,8 +17,7 @@ import sys
 import time
 from typing import List, Dict, Any, Optional
 
-from tutubo import search_yt, classify_video_dict, parse_title
-from tutubo.content_type import ContentType
+from tutubo import Category, classify_category, classify_video, search_yt, parse_title
 from metadatarr.client import DVDCompareClient
 from mediavocab.models.signals import Signals
 from mediavocab import MediaType
@@ -46,8 +45,8 @@ FIXTURES: List[Dict[str, Any]] = [
 ]
 
 _MOVIE_CONTENT_TYPES = {
-    ContentType.MOVIE, ContentType.DOCUMENTARY,
-    ContentType.ANIME, ContentType.VIDEO,
+    Category.MOVIE, Category.DOCUMENTARY,
+    Category.ANIME, Category.VIDEO,
 }
 
 
@@ -65,7 +64,7 @@ def _is_movie_candidate(item: Dict[str, Any]) -> bool:
     length = int(item.get("length") or 0)
     if length < 2400:   # under 40 minutes → skip
         return False
-    ctype = classify_video_dict({"title": item["title"], "length": length})
+    ctype = classify_category(classify_video(item["title"], length=length))
     return ctype in _MOVIE_CONTENT_TYPES
 
 
