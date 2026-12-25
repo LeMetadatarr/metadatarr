@@ -123,18 +123,20 @@ def flat_ids(external_ids: ExternalIds) -> Dict[str, str]:
 
 
 class ResolutionConflict(BaseModel):
-    """One match disagreed with the running consolidation on these fields."""
+    """One match disagreed on these fields: its signals, so that it was
+    dropped, or its external IDs, so that their values were not used."""
 
     model_config = ConfigDict(extra="forbid")
 
     provider: str
-    """Name of the provider whose match was dropped."""
+    """Name of the provider whose match or ID was not used."""
     against: str
-    """``"local"`` if the disagreement was with the input signals, otherwise
-    the name of the previously-accepted provider that anchored the result."""
+    """``"local"`` if the disagreement was with the input signals. For signals,
+    otherwise the provider that anchored the result; for an external ID, the
+    provider that gave the value that stays."""
     fields: List[SignalConflict] = Field(default_factory=list)
-    """The specific :class:`SignalConflict` entries returned by
-    :func:`signals.compare`."""
+    """The entries of :func:`signals.compare`, or one ``external_ids[<kind>]``
+    entry for each differing ID."""
 
 
 class ResolveResult(BaseModel):
@@ -152,8 +154,8 @@ class ResolveResult(BaseModel):
     dropped: List[ProviderMatch] = Field(default_factory=list)
     """Matches dropped because they conflicted with local signals."""
     conflicts: List[ResolutionConflict] = Field(default_factory=list)
-    """Per-drop diagnostic — which provider clashed, with what, on which fields.
-    Useful for surfacing disagreements to callers without re-running compare()."""
+    """Which provider clashed, with what, on which fields: each dropped match,
+    and each provider whose external ID was not used."""
     relations: Dict[EntityRole, List[ProviderEntity]] = Field(default_factory=dict)
     """Contribution entities collected from accepted matches."""
     variants: List[ProviderEntity] = Field(default_factory=list)
@@ -431,6 +433,13 @@ def _aggregate_relations(
     return out
 
 
+def _ids_by_kind(external_ids: ExternalIds) -> Dict[str, str]:
+    """The IDs by kind: the typed fields, and the ``extra`` entries named as IDs."""
+    ids = {k: v for k, v in external_ids.extra.items() if k.endswith(("_id", "_uri")) and is_id(k, v)}
+    ids.update(external_ids.model_dump(exclude_none=True, exclude={"extra"}))
+    return {k: str(v) for k, v in ids.items() if v != ""}
+
+
 def consolidate(matches: List[ProviderMatch], local: Signals) -> ResolveResult:
     """Merge provider matches against a local signals bag.
 
@@ -451,6 +460,8 @@ def consolidate(matches: List[ProviderMatch], local: Signals) -> ResolveResult:
     conflicts: List[ResolutionConflict] = []
     conflict_found = False
     anchor_provider: Optional[str] = None
+    kept: Dict[str, Tuple[str, str]] = {}  # ID kind: the value that stays, its provider
+    voted: Set[str] = set()
 
     # Stable sort by confidence descending — when two matches tie we keep
     # the original input order so callers retain a predictable result.
@@ -478,7 +489,22 @@ def consolidate(matches: List[ProviderMatch], local: Signals) -> ResolveResult:
             ))
             continue
         consolidated = merged(consolidated, m.signals)
-        external = external.merge(apply_all_mappings(m.external_ids))
+        mapped = apply_all_mappings(m.external_ids)
+        ids = _ids_by_kind(mapped)
+        # a later candidate of one provider is another item, not a second opinion
+        if m.provider not in voted:
+            voted.add(m.provider)
+            differs: Dict[str, List[SignalConflict]] = {}
+            for kind, value in ids.items():
+                held, source = kept.get(kind, (value, m.provider))
+                if held != value:
+                    differs.setdefault(source, []).append(
+                        SignalConflict(signal=f"external_ids[{kind}]", ours=held, theirs=value))
+            conflicts.extend(ResolutionConflict(provider=m.provider, against=source, fields=fields)
+                             for source, fields in differs.items())
+        for kind, value in ids.items():
+            kept.setdefault(kind, (value, m.provider))
+        external = external.merge(mapped)
         accepted.append(m)
         if anchor_provider is None:
             anchor_provider = m.provider
