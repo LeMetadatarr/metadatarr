@@ -46,7 +46,7 @@ from metadatarr.resolve.entities import (
 from mediavocab.models import ExternalIds
 from mediavocab.text import ARTIST_MIN as ARTIST_FUZZY_MIN, TITLE_MIN as TITLE_FUZZY_MIN, YEAR_WINDOW as YEAR_TOLERANCE, fuzzy_ratio
 from mediavocab import MediaType
-from mediavocab.models.signals import RUNTIME_TOLERANCE_S, SignalConflict, Signals, compare_signals as compare, match_quality, merge_signals as merged, signal_hash
+from mediavocab.models.signals import SignalConflict, Signals, compare_signals as compare, match_quality, merge_signals as merged, signal_hash
 
 # Trigger built-in provider registration as a side effect of `from
 # metadatarr.resolve import *` or `import metadatarr.resolve`.
@@ -65,7 +65,6 @@ __all__ = [
     "TITLE_FUZZY_MIN",
     "ARTIST_FUZZY_MIN",
     "YEAR_TOLERANCE",
-    "RUNTIME_TOLERANCE_S",
     # external ids
     "ExternalIds",
     # entities

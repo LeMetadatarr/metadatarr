@@ -134,3 +134,9 @@ def test_consolidate_drops_conflict_with_local():
     assert result.accepted == []
     assert result.dropped == [bad]
     assert result.external_ids.tmdb_movie is None
+
+
+def test_the_runtime_tolerance_of_mediavocab_is_not_exported():
+    import metadatarr.resolve
+    assert not hasattr(metadatarr.resolve, "RUNTIME_TOLERANCE_S")
+    assert [n for n in metadatarr.resolve.__all__ if not hasattr(metadatarr.resolve, n)] == []
