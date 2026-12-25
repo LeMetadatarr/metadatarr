@@ -297,3 +297,9 @@ def test_tvmaze_id_and_tvmaze_are_one_kind():
     result = _id_votes(ExternalIds(tvmaze=1), ExternalIds(extra={"tvmaze_id": "2"}))
 
     assert _id_entries(result) == [("prov_b", "prov_a", "external_ids[tvmaze]", "1", "2")]
+
+
+def test_a_typed_placeholder_does_not_hide_the_alias_of_the_same_match():
+    result = _id_votes(ExternalIds(tvdb=0, extra={"tvdb_id": "5"}), ExternalIds(tvdb=6))
+
+    assert _id_entries(result) == [("prov_b", "prov_a", "external_ids[tvdb]", "5", "6")]

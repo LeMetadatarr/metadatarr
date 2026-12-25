@@ -124,3 +124,46 @@ def test_the_schema_of_a_422_is_the_answer(client):
 
     assert sorted(schemas["ValidationError"]["properties"]) == ["loc", "msg", "type"]
     assert schemas["HTTPValidationError"]["properties"]["errors_omitted"]["type"] == "integer"
+
+
+UNKNOWN_KEYS = {f"k{i}": 1 for i in range(5_000)}
+
+
+@pytest.mark.parametrize("path, body, loc", [
+    ("/resolve", UNKNOWN_KEYS, ["body", "k0"]),
+    ("/candidates", UNKNOWN_KEYS, ["body", "k0"]),
+    ("/api/v1/resolve", UNKNOWN_KEYS, ["body", "k0"]),
+    ("/api/v1/resolve/batch", {"items": [{}], **UNKNOWN_KEYS}, ["body", "k0"]),
+    ("/api/v1/identify/video", {"filename": "a.mkv", **UNKNOWN_KEYS}, ["body", "k0"]),
+    ("/enrich", UNKNOWN_KEYS, ["body", "k0"]),
+    ("/enrich", {"external_ids": UNKNOWN_KEYS}, ["body", "external_ids", "k0"]),
+])
+def test_a_mapping_of_very_many_unknown_keys_stops_at_the_first(client, path, body, loc):
+    answer = client.post(path, json=body).json()
+
+    assert [e["loc"] for e in answer["detail"]] == [loc]
+    assert "errors_omitted" not in answer
+
+
+def test_a_batch_item_of_very_many_unknown_keys_names_the_first(client):
+    r = client.post("/api/v1/resolve/batch", json={"items": [UNKNOWN_KEYS]})
+
+    assert r.json()["results"][0]["error"] == "k0: Extra inputs are not permitted"
+
+
+def test_more_ids_than_the_limit_are_one_error(client):
+    r = client.post("/api/v1/resolve", json={"ids": {f"k{i}": {} for i in range(5_000)}})
+
+    assert [(e["type"], e["loc"]) for e in r.json()["detail"]] == [("too_long", ["body", "ids"])]
+    assert "not 5000" in r.json()["detail"][0]["msg"]
+    assert "errors_omitted" not in r.json()
+
+
+@pytest.mark.parametrize("apply_maps", [True, False])
+def test_a_large_extra_is_valid(client, apply_maps):
+    extra = {f"k{i}": "v" for i in range(5_000)}
+
+    r = client.post("/enrich", json={"external_ids": {"extra": extra}, "apply_maps": apply_maps})
+
+    assert r.status_code == 200
+    assert r.json()["extra"] == extra

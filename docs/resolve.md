@@ -569,7 +569,8 @@ with the value of the result in `ours` and the other value in `theirs`.
 - The comparison reads the typed fields of `ExternalIds`, and the `extra` keys
   that end in `_id` or `_uri`. It does not read other `extra` keys, such as
   URLs and titles. The `extra` keys `tvdb_id` and `tvmaze_id` have the kind of
-  the fields `tvdb` and `tvmaze`.
+  the fields `tvdb` and `tvmaze`. In one match, a typed field wins over such an
+  `extra` key, unless the field holds a placeholder.
 - The comparison ignores outer spaces. It ignores case only for IMDb,
   MusicBrainz, Wikidata, ISBN, Open Library and Audible IDs.
 - A placeholder, such as `n/a`, is no ID. `ours` can be a placeholder, when the
