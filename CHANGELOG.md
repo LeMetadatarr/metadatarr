@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0a1](https://github.com/LeMetadatarr/metadatarr/tree/1.1.0a1) (2026-12-25)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.21a1...1.1.0a1)
+
+**Merged pull requests:**
+
+- feat: report an external ID that consolidate does not use [\#207](https://github.com/LeMetadatarr/metadatarr/pull/207) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.0.21a1](https://github.com/LeMetadatarr/metadatarr/tree/1.0.21a1) (2026-12-25)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.0.20a2...1.0.21a1)
@@ -378,17 +386,9 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.24.0a1...0.25.0a1)
 
-**Merged pull requests:**
-
-- feat\(catalog\): extras and variants routes [\#86](https://github.com/LeMetadatarr/metadatarr/pull/86) ([JarbasAl](https://github.com/JarbasAl))
-
 ## [0.24.0a1](https://github.com/LeMetadatarr/metadatarr/tree/0.24.0a1) (2026-10-20)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.23.2a1...0.24.0a1)
-
-**Merged pull requests:**
-
-- feat\(candidates\): search by kind through providers that declare it [\#87](https://github.com/LeMetadatarr/metadatarr/pull/87) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.23.2a1](https://github.com/LeMetadatarr/metadatarr/tree/0.23.2a1) (2026-10-14)
 
