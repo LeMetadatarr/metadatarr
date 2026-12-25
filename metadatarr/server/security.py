@@ -175,21 +175,23 @@ UPLOAD_OVERHEAD_ALLOWANCE = 64 * 1024
 UPLOAD_PATHS = ("/api/v1/identify/audio", "/identify/audio")
 
 
-class _UploadTooLarge(Exception):
+class _BodyTooLarge(Exception):
     pass
 
 
-class UploadCapMiddleware:
-    """Refuse an oversized upload before it is parsed or spooled.
+class BodyCapMiddleware:
+    """Refuse an oversized POST body before it is parsed or spooled.
 
-    A ``Content-Length`` above *limit* is answered ``413`` at once; a body
+    A ``Content-Length`` above the limit is answered ``413`` at once; a body
     with no length (chunked) is counted as it is received and aborted with
-    ``413`` once it passes *limit*. Only :data:`UPLOAD_PATHS` are covered.
+    ``413`` once it passes the limit. The limit is *upload_limit* for
+    :data:`UPLOAD_PATHS` and *limit* for each other path.
     """
 
-    def __init__(self, app, limit: int) -> None:
+    def __init__(self, app, limit: int, upload_limit: int) -> None:
         self.app = app
         self.limit = limit
+        self.upload_limit = upload_limit
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http" or scope["method"] != "POST":
@@ -199,18 +201,17 @@ class UploadCapMiddleware:
         root = scope.get("root_path", "")
         if root and path.startswith(root + "/"):
             path = path[len(root):]
-        if path not in UPLOAD_PATHS:
-            await self.app(scope, receive, send)
-            return
+        limit, detail = ((self.upload_limit, "upload too large") if path in UPLOAD_PATHS
+                         else (self.limit, "request body too large"))
 
         declared = dict(scope["headers"]).get(b"content-length")
         if declared is not None:
             try:
-                too_big = int(declared) > self.limit
+                too_big = int(declared) > limit
             except ValueError:
                 too_big = False
             if too_big:
-                await self._refuse(send)
+                await self._refuse(send, detail)
                 return
 
         received = 0
@@ -222,9 +223,9 @@ class UploadCapMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > self.limit:
+                if received > limit:
                     exceeded = True
-                    raise _UploadTooLarge
+                    raise _BodyTooLarge
             return message
 
         async def guarded_send(message):
@@ -237,14 +238,14 @@ class UploadCapMiddleware:
 
         try:
             await self.app(scope, counting_receive, guarded_send)
-        except _UploadTooLarge:
+        except _BodyTooLarge:
             pass
         if exceeded and not started:
-            await self._refuse(send)
+            await self._refuse(send, detail)
 
     @staticmethod
-    async def _refuse(send) -> None:
-        body = b'{"detail":"upload too large"}'
+    async def _refuse(send, detail: str) -> None:
+        body = b'{"detail":"%s"}' % detail.encode()
         await send({"type": "http.response.start", "status": 413, "headers": [
             (b"content-type", b"application/json"),
             (b"content-length", str(len(body)).encode()),

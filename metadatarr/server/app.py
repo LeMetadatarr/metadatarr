@@ -35,7 +35,7 @@ def create_app(config=None):
     from metadatarr.server.routes import register_routes
     from metadatarr.server.security import (
         UPLOAD_OVERHEAD_ALLOWANCE,
-        UploadCapMiddleware,
+        BodyCapMiddleware,
         install_access_control,
     )
     from metadatarr.server.web import register_web
@@ -53,8 +53,8 @@ def create_app(config=None):
         description="Cross-source media metadata resolver — HTTP surface.",
         version=__version__,
     )
-    app.add_middleware(UploadCapMiddleware,
-                       limit=config.max_upload_bytes + UPLOAD_OVERHEAD_ALLOWANCE)
+    app.add_middleware(BodyCapMiddleware, limit=config.max_body_bytes,
+                       upload_limit=config.max_upload_bytes + UPLOAD_OVERHEAD_ALLOWANCE)
     install_access_control(app, config)
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
     # ``root`` prefixes every address a page names; empty without a root_path.

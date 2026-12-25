@@ -23,6 +23,7 @@ PRIVATE_NETWORKS: Tuple[str, ...] = (
 )
 
 DEFAULT_MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+DEFAULT_MAX_BODY_BYTES = 1024 * 1024
 
 
 class ServerConfigError(ValueError):
@@ -71,6 +72,7 @@ class ServerConfig:
     ``rate_limit_per_minute``: sustained requests per minute per key (or per
     client address when authentication is off); ``0`` disables limiting.
     ``rate_limit_burst``: bucket size; defaults to the per-minute rate.
+    ``max_body_bytes``: largest body of a POST that is not an audio upload.
     ``audio_roots``: directories ``/identify/audio?path=`` may read from;
     empty disables path lookups, leaving only uploads.
     ``root_path``: the path under which a reverse proxy publishes the server
@@ -85,6 +87,7 @@ class ServerConfig:
     audio_roots: List[str] = field(default_factory=list)
     max_upload_bytes: int = DEFAULT_MAX_UPLOAD_BYTES
     root_path: str = ""
+    max_body_bytes: int = DEFAULT_MAX_BODY_BYTES
 
     @property
     def auth_enabled(self) -> bool:
@@ -119,4 +122,6 @@ class ServerConfig:
             audio_roots=roots,
             max_upload_bytes=_number(env, "METADATARR_MAX_UPLOAD_BYTES", int,
                                      DEFAULT_MAX_UPLOAD_BYTES, minimum=1),
+            max_body_bytes=_number(env, "METADATARR_MAX_BODY_BYTES", int,
+                                   DEFAULT_MAX_BODY_BYTES, minimum=1),
         )
