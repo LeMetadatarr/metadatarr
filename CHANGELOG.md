@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.4a1](https://github.com/LeMetadatarr/metadatarr/tree/1.1.4a1) (2026-12-29)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.1.3a1...1.1.4a1)
+
+**Merged pull requests:**
+
+- fix: answer HEAD as GET for a matching If-None-Match [\#220](https://github.com/LeMetadatarr/metadatarr/pull/220) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.1.3a1](https://github.com/LeMetadatarr/metadatarr/tree/1.1.3a1) (2026-12-25)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.1.2a1...1.1.3a1)
@@ -378,17 +386,9 @@
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.25.3a1...0.25.4a1)
 
-**Merged pull requests:**
-
-- fix: fetch dvdcompare\_url only from https://www.dvdcompare.net [\#95](https://github.com/LeMetadatarr/metadatarr/pull/95) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
-
 ## [0.25.3a1](https://github.com/LeMetadatarr/metadatarr/tree/0.25.3a1) (2026-10-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/0.25.2a1...0.25.3a1)
-
-**Merged pull requests:**
-
-- fix: validate musicbrainz, isbn, olid and dvdcompare ids on the enrich routes [\#94](https://github.com/LeMetadatarr/metadatarr/pull/94) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.25.2a1](https://github.com/LeMetadatarr/metadatarr/tree/0.25.2a1) (2026-10-21)
 
