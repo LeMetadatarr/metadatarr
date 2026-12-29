@@ -334,6 +334,8 @@ Default `lookup_candidates` wraps `lookup`. Built-in overrides:
 | `musicbrainz` | 5 | a single recording search returns all candidates |
 | `wikidata` | 3 | one search + one entity fetch per candidate |
 | `metal_archives` | 5 | a single song search returns all candidates |
+| `pymal_anime` | 5 | one search + one lookup per candidate for its ids on other sites |
+| `pymal_manga` | 5 | a single search returns all candidates |
 
 When the search fails, a built-in override raises. `resolve()` does not raise: it
 records the failure in [`provider_errors`](#provider-errors--resultprovider_errors),

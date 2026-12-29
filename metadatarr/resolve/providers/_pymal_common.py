@@ -9,6 +9,7 @@ conversion logic shared by ``pymal_anime.py``, ``pymal_manga.py``,
 from __future__ import annotations
 
 import logging
+from dataclasses import asdict
 
 from mediavocab import MediaType
 from mediavocab.models import ExternalIds
@@ -31,9 +32,10 @@ def _pymal_client_factory():
 # ---------------------------------------------------------------------------
 
 def _arm_enrich(mal_id: int) -> ExternalIds:
+    """The ids of the anime *mal_id*. ARM does not map manga."""
     try:
         from pymal.arm import get_ids, to_external_ids
-        return to_external_ids(get_ids(mal_id))
+        return ExternalIds(**asdict(to_external_ids(get_ids(mal_id))))
     except Exception as exc:
         report_failure(exc)
         LOG.warning("ARM enrich failed for mal_id=%s: %s", mal_id, exc)
@@ -45,7 +47,7 @@ def _arm_enrich_any(external_ids: ExternalIds) -> ExternalIds:
     try:
         from pymal.arm import enrich_external_ids, to_external_ids
         data = enrich_external_ids(external_ids)
-        return to_external_ids(data) if data else ExternalIds()
+        return ExternalIds(**asdict(to_external_ids(data))) if data else ExternalIds()
     except Exception as exc:
         report_failure(exc)
         LOG.warning("ARM bidirectional enrich failed: %s", exc)
@@ -71,7 +73,6 @@ def _anime_card_to_match(card, provider: str = "pymal_anime") -> ProviderMatch:
 
 
 def _manga_card_to_match(card, provider: str = "pymal_manga") -> ProviderMatch:
-    arm_ids = _arm_enrich(card.mal_id)
     return ProviderMatch(
         provider=provider,
         confidence=0.80,
@@ -80,7 +81,7 @@ def _manga_card_to_match(card, provider: str = "pymal_manga") -> ProviderMatch:
             medium=MediaType.COMIC,
             content_genres=[GENRE_MANGA],
         ),
-        external_ids=ExternalIds(mal_id=card.mal_id).merge(arm_ids),
+        external_ids=ExternalIds(mal_id=card.mal_id),
     )
 
 
