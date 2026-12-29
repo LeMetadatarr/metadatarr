@@ -1,9 +1,15 @@
 # Models reference
+<!-- agent-hint
+covers: the Pydantic models of the direct clients
+source: metadatarr/models.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: getting-started.md
+-->
 
-All models live in `metadatarr.models` and are Pydantic V2 `BaseModel`s. Every
-model uses `model_config = ConfigDict(populate_by_name=True)` so you can
-construct them either by alias (the upstream JSON shape) or by canonical
-Python name.
+All models live in `metadatarr.models` and are Pydantic V2 `BaseModel`s. Most models
+take the JSON name or the Python name of a field. `BookInfoSearchHit` takes only
+the JSON names.
 
 ## Servarr (TV / movies / music)
 
@@ -29,6 +35,7 @@ Shared parent for the *arr models. You won't construct this directly.
 |---|---|---|
 | `tmdb_id` | `int` | `tmdbId`, `TmdbId` |
 | `year` | `Optional[int]` | `year`, `Year` |
+| `imdb_id` | `Optional[str]` | `imdbId`, `ImdbId`. A value that is not `tt` and digits gives `None`. |
 
 ### `LidarrArtist(BaseMetadata)`
 
@@ -60,10 +67,16 @@ Used by `BookInfoClient` (rreading-glasses).
 | `asin` | `Optional[str]` | Amazon ASIN |
 | `isbn13` | `Optional[str]` | |
 | `title` | `Optional[str]` | Edition-level title (often = work title) |
+
+| Field | Type | Notes |
+|---|---|---|
 | `description` | `Optional[str]` | Per-edition blurb |
 | `publisher` | `Optional[str]` | |
 | `release_date` | `Optional[str]` | ISO-ish, format varies |
 | `image_url` | `Optional[str]` | Cover URL |
+
+| Field | Type | Notes |
+|---|---|---|
 | `url` | `Optional[str]` | Upstream page |
 | `format` | `Optional[str]` | `"Hardcover"`, `"Paperback"`, `"ebook"`, etc. |
 | `language` | `Optional[str]` | |
@@ -77,10 +90,16 @@ Used by `BookInfoClient` (rreading-glasses).
 | `title` | `str` | Canonical title |
 | `full_title` | `Optional[str]` | Including subtitle / series number |
 | `short_title` | `Optional[str]` | Stripped form |
+
+| Field | Type | Notes |
+|---|---|---|
 | `url` | `Optional[str]` | Upstream page (Goodreads or Hardcover) |
 | `release_date` | `Optional[str]` | First-published, formatted |
 | `release_date_raw` | `Optional[str]` | First-published, raw `YYYY-MM-DD` |
 | `genres` | `list[str]` | Flat list |
+
+| Field | Type | Notes |
+|---|---|---|
 | `books` | `list[BookInfoBook]` | All known editions |
 | `related_works` | `list[int]` | IDs of related works (other in series, etc.) |
 
@@ -92,27 +111,37 @@ Used by `BookInfoClient` (rreading-glasses).
 | `name` | `str` | |
 | `description` | `Optional[str]` | Bio |
 | `url` | `Optional[str]` | |
+
+| Field | Type | Notes |
+|---|---|---|
 | `image_url` | `Optional[str]` | Author photo |
 | `works` | `list[BookInfoWork]` | All works by author (may be partial) |
-| `series` | `list[dict]` | Raw — series metadata schema is unstable, kept as `dict` |
+| `series` | `list[dict]` | Raw: series metadata schema is unstable, kept as `dict` |
 
 ## OpenLibrary
 
-Used by `OpenLibraryClient`. All `key` fields are bare OLIDs — leading
-`/works/`, `/authors/`, `/books/`, `/languages/` prefixes are stripped.
+Used by `OpenLibraryClient`. All `key` fields are bare OLIDs: leading
+`/works/`, `/authors/`, `/books/`, `/languages/` prefixes are stripped, except
+from `work_key` of a search hit.
 
 ### `OpenLibrarySearchHit`
 
 | Field | Type | Source |
 |---|---|---|
-| `work_key` | `Optional[str]` | `key` (full path; bare ID via `.work_id` property) |
+| `work_key` | `Optional[str]` | `key` (full path, bare ID via `.work_id` property) |
 | `title` | `Optional[str]` | |
 | `author_names` | `list[str]` | `author_name` |
 | `author_keys` | `list[str]` | `author_key` (bare OLIDs) |
+
+| Field | Type | Source |
+|---|---|---|
 | `first_publish_year` | `Optional[int]` | |
 | `edition_count` | `Optional[int]` | |
-| `cover_id` | `Optional[int]` | `cover_i` — feed to `cover_url()` |
+| `cover_id` | `Optional[int]` | `cover_i`: feed to `cover_url()` |
 | `cover_edition_key` | `Optional[str]` | The OLID of the edition that has the cover |
+
+| Field | Type | Source |
+|---|---|---|
 | `isbn` | `list[str]` | All ISBNs across all known editions |
 | `language` | `list[str]` | |
 
@@ -127,11 +156,14 @@ Used by `OpenLibraryClient`. All `key` fields are bare OLIDs — leading
 | `title` | `str` | |
 | `description` | `Optional[str]` | Flattened from `str` or `{type, value}` |
 | `subjects` | `list[str]` | Free-form tags |
+
+| Field | Type | Notes |
+|---|---|---|
 | `covers` | `list[int]` | Cover IDs in priority order |
 | `first_publish_date` | `Optional[str]` | |
 | `author_keys` | `list[str]` | Bare `OL…A` IDs |
 
-> 💡 The author entries on a work are nested: each item is
+> Note: the author entries on a work are nested: each item is
 > `{"author": {"key": "/authors/OL…A"}, "type": {...}}`. The `from_api()`
 > classmethod walks that structure for you.
 
@@ -143,10 +175,16 @@ Used by `OpenLibraryClient`. All `key` fields are bare OLIDs — leading
 | `title` | `str` | |
 | `subtitle` | `Optional[str]` | |
 | `isbn_10` | `list[str]` | |
+
+| Field | Type | Notes |
+|---|---|---|
 | `isbn_13` | `list[str]` | |
 | `publishers` | `list[str]` | |
 | `publish_date` | `Optional[str]` | |
 | `number_of_pages` | `Optional[int]` | |
+
+| Field | Type | Notes |
+|---|---|---|
 | `languages` | `list[str]` | Bare codes (`"eng"`, not `"/languages/eng"`) |
 | `covers` | `list[int]` | |
 | `work_keys` | `list[str]` | Parent works (almost always 1) |
@@ -159,9 +197,12 @@ Used by `OpenLibraryClient`. All `key` fields are bare OLIDs — leading
 | `name` | `str` | Falls back to `personal_name` if `name` missing |
 | `personal_name` | `Optional[str]` | |
 | `bio` | `Optional[str]` | Flattened from `str` or `{type, value}` |
+
+| Field | Type | Notes |
+|---|---|---|
 | `birth_date` | `Optional[str]` | Free-form (`"31 July 1965"`, `"1920"`, …) |
 | `death_date` | `Optional[str]` | |
-| `photos` | `list[int]` | Photo IDs (negatives filtered out — OL uses `-1` as a sentinel) |
+| `photos` | `list[int]` | Photo IDs (negatives filtered out: OL uses `-1` as a sentinel) |
 
 ## Anna's Archive
 
@@ -173,156 +214,78 @@ Used by `OpenLibraryClient`. All `key` fields are bare OLIDs — leading
 | `author` | `str` | |
 | `formats` | `Optional[str]` | Uppercased |
 | `md5` | `str` | The durable identifier |
+
+| Field | Type | Notes |
+|---|---|---|
 | `cover_url` | `Optional[str]` | May be relative |
 | `language` | `Optional[str]` | |
 | `size` | `Optional[str]` | Human readable |
 
 ## Physical disc
 
-Models for blu-ray.com, dvdcompare.net, and Discogs. All live in
-`metadatarr.models`; import them from `metadatarr.client` is not required
-unless you are instantiating a client.
+`BlurayComClient`, `DVDCompareClient` and `DiscogsClient` return these models.
+All live in `metadatarr.models`.
 
 ### `BlurayComAudioTrack`
 
-A single audio track as reported by blu-ray.com.
-
-| Field | Type | Notes |
-|---|---|---|
-| `codec` | `Optional[str]` | `"Dolby Atmos"`, `"DTS-HD MA 7.1"`, `"PCM"`, etc. |
-| `channels` | `Optional[str]` | `"7.1"`, `"5.1"`, `"2.0"` |
-| `language` | `Optional[str]` | Human-readable language name |
-| `bitrate_kbps` | `Optional[int]` | Track bitrate; often `None` |
-
-`BlurayComAudioTrack` — `/metadatarr/models.py:475`
+`language`, `codec`, `channels` (such as `7.1`), `sample_rate_khz`, `bit_depth`,
+`bitrate_kbps`, `is_descriptive`.
 
 ### `BlurayComSearchHit`
 
-A single result from a blu-ray.com search. Returned by
-`BlurayComClient.search`.
-
-| Field | Type | Notes |
-|---|---|---|
-| `bluray_com_id` | `int` | Stable numeric page ID |
-| `title` | `str` | |
-| `year` | `Optional[int]` | |
-| `url` | `Optional[str]` | Full URL to the detail page |
-| `cover_url` | `Optional[str]` | Thumbnail image URL |
-| `rating` | `Optional[float]` | Community rating |
-
-`BlurayComSearchHit` — `/metadatarr/models.py:484`
+`bluray_com_id`, `title`, `year`, `url`, `cover_url`, `rating`.
 
 ### `BlurayComEdition`
 
-Full disc detail from a blu-ray.com movie page. Returned by
-`BlurayComClient.get_edition` and `get_edition_by_url`.
+Each field except the id and the title can be `None` or empty.
 
-| Field | Type | Notes |
-|---|---|---|
-| `bluray_com_id` | `int` | Numeric page ID |
-| `title` | `str` | |
-| `year` | `Optional[int]` | |
-| `url` | `Optional[str]` | Detail page URL |
-| `cover_url` | `Optional[str]` | Front cover image |
-| `disc_format` | `Optional[str]` | `"Blu-ray"`, `"4K UHD Blu-ray"`, `"DVD"` |
-| `region` | `Optional[str]` | `"A"`, `"B"`, `"C"`, `"Free"` |
-| `disc_count` | `Optional[int]` | Number of discs |
-| `resolution` | `Optional[str]` | `"1080p"`, `"2160p"` |
-| `aspect_ratio` | `Optional[str]` | `"2.39:1"`, `"1.78:1"`, etc. |
-| `video_codec` | `Optional[str]` | `"HEVC"`, `"AVC"`, `"VC-1"` |
-| `video_bitrate_kbps` | `Optional[int]` | Average or max video bitrate |
-| `hdr` | `Optional[str]` | `"HDR10"`, `"Dolby Vision"`, `"HDR10+"` |
-| `audio_tracks` | `List[BlurayComAudioTrack]` | Per-track data |
-| `studio` | `Optional[str]` | Production studio |
-| `label` | `Optional[str]` | Distributor label (`"Criterion"`, `"Arrow"`, …) |
-| `release_date` | `Optional[str]` | Street date, format varies |
-| `runtime_minutes` | `Optional[int]` | |
-| `has_slipcover` | `Optional[bool]` | |
-| `imdb_id` | `Optional[str]` | `tt`-prefixed, scraped from page links |
-| `rating` | `Optional[float]` | Community rating |
-| `extras` | `List[str]` | Special feature titles |
-
-`BlurayComEdition` — `/metadatarr/models.py:495`
+| Group | Fields |
+|---|---|
+| Identity | `bluray_com_id`, `title`, `year`, `url`, `cover_url`, `imdb_id` |
+| Disc | `disc_format`, `disc_count`, `disc_type`, `region`, `bd_live`, `packaging`, `has_slipcover` |
+| Release | `studio`, `label`, `release_date`, `runtime_minutes`, `genres`, `extras` |
+| Picture, sound | `resolution`, `aspect_ratio`, `original_aspect_ratio`, `video_codec`, `video_bitrate_kbps`, `hdr`, `audio_tracks`, `subtitles` |
+| Ratings | `rating`, `popularity_pct`, `collections_count`, `fans_count`, `user_rating_video`, `user_rating_audio`, `user_rating_extras`, `user_rating_overall` |
 
 ### `DVDCompareEdition`
 
-A regional disc edition from dvdcompare.net. Returned by
-`DVDCompareClient.search` (sparse) and `get_edition` (full).
+One film. A search result has only `dvdcompare_id`, `title` and `url`.
 
-| Field | Type | Notes |
-|---|---|---|
-| `dvdcompare_id` | `Optional[str]` | Slug from the page URL |
-| `title` | `str` | |
-| `url` | `Optional[str]` | Full URL to the comparison page |
-| `disc_format` | `Optional[str]` | `"Blu-ray"`, `"DVD"`, `"4K UHD"` |
-| `region` | `Optional[str]` | |
-| `country` | `Optional[str]` | |
-| `label` | `Optional[str]` | |
-| `release_date` | `Optional[str]` | |
-| `runtime_minutes` | `Optional[int]` | |
-| `aspect_ratio` | `Optional[str]` | |
-| `version` | `Optional[str]` | `"Director's Cut"`, `"Theatrical"`, `"Extended"`, etc. |
-| `version_differences` | `Optional[str]` | Free-text description of what differs |
-| `audio_tracks` | `List[str]` | Plain strings; not parsed into structured objects |
-| `subtitles` | `List[str]` | Plain strings |
-| `extras` | `List[str]` | Special feature titles |
-| `imdb_id` | `Optional[str]` | `tt`-prefixed, scraped from page links |
+`dvdcompare_id` (the numeric `fid`), `title`, `url`, `director`, `tagline`,
+`imdb_id`, `version`, `version_differences`, `cut_runtimes`, `releases`,
+`disc_format`, `region`, `country`, `label`, `release_date`, `runtime_minutes`,
+`aspect_ratio`.
 
-`DVDCompareEdition` — `/metadatarr/models.py:532`
+### `DVDCompareRelease`
+
+One regional release: `release_id`, `disc_format`, `region`, `country`,
+`distributor`, `edition_name`, `aspect_ratio`, `picture_format`, `case_type`,
+`soundtrack`, `subtitles`, `extras`, `notes`.
+
+### `CutRuntime`
+
+`cut`, `runtime_seconds`, and the property `runtime_minutes`.
 
 ### `DiscogsSearchHit`
 
-A single hit from the Discogs database search API. Returned by
-`DiscogsClient.search` and `search_film`.
-
-| Field | Type | Notes |
-|---|---|---|
-| `id` | `int` | Discogs numeric release ID; use with `get_release` |
-| `title` | `str` | |
-| `url` | `Optional[str]` | Relative URI (e.g. `/releases/12345`) |
-| `cover_image` | `Optional[str]` | Thumbnail URL |
-| `year` | `Optional[int]` | Coerced from string; `None` if non-numeric |
-| `format` | `List[str]` | Format names |
-| `label` | `List[str]` | Label name(s) |
-| `country` | `Optional[str]` | |
-| `catno` | `Optional[str]` | Catalogue number |
-
-`DiscogsSearchHit` — `/metadatarr/models.py:558`
+`id` (for `get_release`), `title`, `url`, `cover_image`, `year`, `format`,
+`label`, `country`, `catno`, `genre`, `style`, `master_id`.
 
 ### `DiscogsRelease`
 
-Full release detail from the Discogs releases API. Returned by
-`DiscogsClient.get_release`.
+| Group | Fields |
+|---|---|
+| Identity | `id`, `title`, `uri`, `year`, `released`, `released_formatted`, `country`, `master_id`, `master_url` |
+| Text | `notes`, `status`, `data_quality`, `genres`, `styles` |
+| Format | `formats`, `format_details`, `format_quantity`, `identifiers`, `estimated_weight` |
+| People, companies | `labels`, `artists`, `extraartists`, `companies`, `series` |
+| Content, market | `images`, `tracklist`, `videos`, `community`, `num_for_sale`, `lowest_price` |
 
-| Field | Type | Notes |
-|---|---|---|
-| `id` | `int` | Discogs numeric release ID |
-| `title` | `str` | |
-| `uri` | `Optional[str]` | Relative URI |
-| `year` | `Optional[int]` | |
-| `released` | `Optional[str]` | Full date when known (`"2019-03-15"`) |
-| `country` | `Optional[str]` | |
-| `notes` | `Optional[str]` | Publisher notes |
-| `formats` | `List[dict]` | Raw Discogs format objects |
-| `labels` | `List[dict]` | Raw Discogs label objects |
-| `artists` | `List[dict]` | Raw Discogs artist objects |
-| `genres` | `List[str]` | |
-| `styles` | `List[str]` | |
-| `images` | `List[dict]` | Raw Discogs image objects |
+Properties: `label_names`, `format_names`, `artist_names`, `company_names`,
+`barcode`, `primary_image_url`, `thumbnail_url`.
 
-Convenience properties (avoid parsing the raw dicts manually):
-
-| Property | Type | Returns |
-|---|---|---|
-| `label_names` | `List[str]` | `name` from each label dict |
-| `format_names` | `List[str]` | `name` from each format dict |
-| `artist_names` | `List[str]` | `name` from each artist dict |
-| `primary_image_url` | `Optional[str]` | URI of the `"primary"` image, or the first image |
-
-`DiscogsRelease` — `/metadatarr/models.py:580`
-
-Also see [ExternalIds — physical disc fields](resolve.md#externalids):
-`discogs_release`, `bluray_com_id`, `dvdcompare_id`.
+The resolver keeps the ids `discogs_release`, `bluray_com_id` and
+`dvdcompare_id` in [ExternalIds](resolve.md#externalids).
 
 ## Extending models
 
@@ -341,7 +304,7 @@ class FatSonarrSeries(SonarrSeries):
 
 Then validate manually if you don't want to subclass the client too:
 
-```python
+```py
 import requests
 raw = requests.get("https://skyhook.sonarr.tv/v1/tvdb/search/en/", params={"term": "Severance"}).json()
 results = [FatSonarrSeries.model_validate(r) for r in raw]
@@ -358,3 +321,6 @@ class FatArr(ArrMetadataClient):
         data = self._get(url, params={"term": term})
         return [FatSonarrSeries.model_validate(item) for item in data] if isinstance(data, list) else []
 ```
+
+---
+[← Prev](providers.md) · [Home](index.md) · [Next →](recipes.md)

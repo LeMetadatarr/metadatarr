@@ -1,7 +1,7 @@
 """Live test against VHS Legacy-style YouTube content.
 
 Fetches real YouTube search results for classic VHS-era titles,
-runs parse_title + classify_video_dict + signals_from_title, and
+runs parse_title + classify_video + signals_from_title, and
 prints a structured report — no API keys required.
 
 Run:  python examples/vhs_legacy_live_test.py
@@ -12,8 +12,8 @@ import json
 import sys
 from typing import List, Dict, Any
 
-from tutubo import search_yt, classify_video_dict, parse_title
-from metadatarr import signals_from_title
+from tutubo import classify_category, classify_video, search_yt, parse_title
+from metadatarr.resolve.title_parser import signals_from_title
 
 # ---------------------------------------------------------------------------
 # Fixtures — VHS-legacy-style titles captured from a live run.
@@ -78,8 +78,9 @@ def run(items: List[Dict[str, Any]]) -> None:
         length  = int(item.get("length") or 0)
         desc    = item.get("description", "")
 
-        ctype   = classify_video_dict({"title": title, "length": length, "description": desc})
-        medium  = ctype.to_medium()
+        result  = classify_video(title, description=desc, length=length)
+        ctype   = classify_category(result)
+        medium  = result.media_type.value if result.media_type else "-"
         parsed  = parse_title(title)
         sigs    = signals_from_title(title)
 

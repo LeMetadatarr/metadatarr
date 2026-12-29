@@ -1,133 +1,133 @@
 # Getting started
-
-This page takes you from "never used metadatarr" to "successfully enriched a piece
-of media metadata." About 5 minutes if you read; 30 seconds if you skim.
+<!-- agent-hint
+covers: install, first call, choice of client, failures
+source: metadatarr/client.py, metadatarr/models.py, pyproject.toml
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: index.md, library.md
+-->
 
 ## Install
 
+The package needs Python 3.11 or later.
+
 ```bash
-pip install .
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow metadatarr
 ```
 
-From a checkout of this repo. There's no PyPI release yet. Dependencies are
-`requests`, `pydantic>=2`, and `beautifulsoup4` (only needed if you use
-`AnnasArchiveClient`).
+Give `--prerelease=allow`: without it you get 0.1.0, which is older than these
+pages. The optional extras are:
 
-Python 3.9+ is required (Pydantic V2 baseline).
+| Extra | Gives |
+|---|---|
+| `server` | `metadatarr serve`, the HTTP API and web interface |
+| `tag` | filename and tag parsers for [library tagging](library.md) |
+| `identify` | audio identification |
+| `offline` | the [offline layer](offline.md) |
+| `test` | the test suite |
 
-## Your first call (30 seconds)
+## The first call
 
-```python
+```py
 from metadatarr import ArrMetadataClient
 
 client = ArrMetadataClient()
-results = client.search_series("The Expanse")
-
-for show in results[:3]:
+for show in client.search_series("The Expanse")[:3]:
     print(show.tvdb_id, show.title, show.year)
 ```
 
-That call hits `https://skyhook.sonarr.tv/v1/tvdb/search/en/?term=The+Expanse`,
-parses the JSON list, and validates each entry into a `SonarrSeries` model.
+This sends one request to `skyhook.sonarr.tv`. Each entry becomes a
+`SonarrSeries` model.
 
-If anything goes wrong — DNS, 500, JSON parse error, schema mismatch — you get
-`[]` back, not an exception. See [Failure modes](#failure-modes) below.
+## Choose a client
 
-## The mental model
+`ArrMetadataClient`, `BookInfoClient`, `OpenLibraryClient` and
+`AnnasArchiveClient` come from `metadatarr`. `BlurayComClient`,
+`DVDCompareClient` and `DiscogsClient` come from `metadatarr.client`.
 
-There are **nine** independent client classes. They share nothing except the
-`metadatarr` namespace and the convention of returning Pydantic models:
+| You have | You want | Use |
+|---|---|---|
+| a series name | TVDB id, year, overview | `ArrMetadataClient.search_series` |
+| a film name | TMDB id, year, overview | `ArrMetadataClient.search_movie` |
+| an artist name | `id` (MusicBrainz), `name`, `overview` | `ArrMetadataClient.search_artist` |
+| a book or author name | Goodreads records | `BookInfoClient.goodreads()` |
+
+| You have | You want | Use |
+|---|---|---|
+| a book or author name | Hardcover records | `BookInfoClient.hardcover()` |
+| an ISBN | publisher, pages, cover | `OpenLibraryClient.get_edition_by_isbn` |
+| a book title | copies on a mirror | `AnnasArchiveClient.search` |
+| a blu-ray.com id or URL | codec, HDR, audio tracks | `BlurayComClient.get_edition` or `get_edition_by_url` |
+
+| You have | You want | Use |
+|---|---|---|
+| a disc title | cuts and version differences | `DVDCompareClient.search`, then `get_edition(url)` |
+| a concert or music video title | label, catalogue number | `DiscogsClient.search_video`, then `get_release` |
+
+`BlurayComClient.search` reads static HTML, and the site builds its results with
+JavaScript. Thus the search can give an empty list for a disc that exists.
+
+The [resolver](resolve.md) asks many sources at the same time. Use it when you
+want one identity and not the records of one source.
+
+## Two sources for one title
+
+```py
+from metadatarr import BookInfoClient, OpenLibraryClient
+
+bookinfo = BookInfoClient.goodreads()
+hits = bookinfo.search("Dune Frank Herbert")
+if hits:
+    work = bookinfo.get_work(hits[0].work_id)
+    if work:
+        print(work.title, len(work.books), "editions")
+
+found = OpenLibraryClient().search("Dune Frank Herbert", limit=1)
+if found:
+    print(found[0].work_id, found[0].first_publish_year)
+```
+
+This sends requests to `api.bookinfo.pro` and `openlibrary.org`. You are
+responsible for the terms of these sites.
+
+## Failures
+
+| Client | A network error or HTTP error status gives |
+|---|---|
+| `ArrMetadataClient`, `BookInfoClient`, `OpenLibraryClient` | `[]` from a search, `None` from a get |
+| `AnnasArchiveClient.search` | `[]`, after it tries each mirror |
+| `DiscogsClient.get_release` | `None` |
+| `DiscogsClient.search`, `search_video` | an exception |
+| `BlurayComClient`, `DVDCompareClient` | an exception |
+
+A response that does not fit its model can raise `pydantic.ValidationError`.
+
+An empty answer does not tell you if the source failed. To know that, call the
+client inside `metadatarr.transport.collect_failures`:
+
+```python
+from metadatarr.transport import collect_failures
+
+with collect_failures() as failures:
+    pass  # call a client here
+print(len(failures))
+```
 
 ```text
-metadatarr
-├── ArrMetadataClient    → Sonarr / Radarr / Lidarr metadata proxies
-├── BookInfoClient       → rreading-glasses (Goodreads or Hardcover)
-├── OpenLibraryClient    → OpenLibrary REST API
-├── AnnasArchiveClient   → Anna's Archive HTML scraping (mirror rotation)
-├── AudioDBClient        → TheAudioDB artist / album / track
-├── TVmazeClient         → TVmaze TV show / season / cast
-│
-│   Physical disc (import from metadatarr.client, not the top-level package)
-├── BlurayComClient      → blu-ray.com technical specs (HTML scraper)
-├── DVDCompareClient     → dvdcompare.net cut / version metadata (HTML scraper)
-└── DiscogsClient        → Discogs label, catalogue number, VHS, LaserDisc (REST API)
+0
 ```
 
-Plus a separate **resolve** subpackage (`metadatarr.resolve`) that fuses
-matches from many providers into one record — see
-[resolve.md](resolve.md).
+The list holds the failures that the client turned into an empty answer. A 404
+is an answer, not a failure.
 
-Pick the client by **what you have** and **what you want**:
+The requests have rate limits for some hosts and an optional disk cache: see
+[HTTP transport](transport.md).
 
-| You have… | You want… | Use |
-|---|---|---|
-| A show name | TVDB ID, year, overview | `ArrMetadataClient.search_series` |
-| A movie name | TMDB ID, year, overview | `ArrMetadataClient.search_movie` |
-| An artist name | MusicBrainz ID, bio | `ArrMetadataClient.search_artist` |
-| A book/author name + Goodreads-style data | work/edition/author triplet | `BookInfoClient.goodreads()` |
-| A book/author name + Hardcover data | work/edition/author triplet | `BookInfoClient.hardcover()` |
-| An ISBN | publisher, page count, cover | `OpenLibraryClient.get_edition_by_isbn` |
-| A book title and need to find downloadable copies | mirror-hosted file refs | `AnnasArchiveClient.search` |
-| A disc title | technical specs (codec, HDR, bitrate, audio) | `BlurayComClient.search` + `get_edition` |
-| A disc title | Director's Cut vs Theatrical, version differences | `DVDCompareClient.search` + `get_edition` |
-| A disc title or format (VHS, LaserDisc) | label, catalogue number, country | `DiscogsClient.search_film` + `get_release` |
+## Tests
 
-## A slightly bigger example
+See [Test a provider](testing.md).
 
-Enrich a movie title with both TMDB metadata (via Radarr) and a downloadable
-copy reference (via Anna's Archive — yes, books, but the pattern generalises):
-
-```python
-from metadatarr import ArrMetadataClient, BookInfoClient, OpenLibraryClient
-
-arr = ArrMetadataClient()
-bookinfo = BookInfoClient.goodreads()
-ol = OpenLibraryClient()
-
-# Movies → TMDB
-movies = arr.search_movie("Dune")
-print(movies[0].title, movies[0].tmdb_id)
-
-# Books → Goodreads (via rreading-glasses)
-hits = bookinfo.search("Dune Frank Herbert")
-work = bookinfo.get_work(hits[0].work_id)
-print(work.title, len(work.books), "editions")
-
-# Books → OpenLibrary
-ol_hits = ol.search("Dune Frank Herbert", limit=1)
-print(ol_hits[0].work_id, ol_hits[0].first_publish_year)
-```
-
-## Failure modes
-
-metadatarr's design rule: **a provider being down or returning garbage must not
-crash your pipeline.** Every method that returns a list will return `[]` on
-failure, every method that returns a single record will return `None`.
-
-What this means in practice:
-
-```python
-results = client.search_series("nonsense")  # always a list, possibly empty
-if not results:
-    ...  # provider down OR no matches — same shape
-
-show = client.get_series_info(999_999_999)  # None on miss, None on error
-if show is None:
-    ...
-```
-
-If you need to *distinguish* "no result" from "provider exploded", you have two
-options:
-
-1. Subclass and override `_get` to raise instead of swallow.
-2. Use the lower-level methods directly — `requests.get(...)` is one layer down.
-
-There is no built-in retry, no built-in caching, no rate limiter. These belong
-in your pipeline, not in a metadata client. See [Recipes](recipes.md) for
-patterns.
-
-## Where to go next
-
-- **[Models reference](models.md)** — every field on every model, with origin annotations.
-- **One of the per-client guides** linked from the [docs index](README.md).
-- **[Recipes](recipes.md)** — concrete cross-provider workflows.
+---
+[← Prev](index.md) · [Home](index.md) · [Next →](library.md)

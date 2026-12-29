@@ -15,7 +15,7 @@ time using a three-step pattern:
    a ``Signals(title=…, artist=…)`` and let the SoundCloud provider
    surface ``soundcloud_track_url`` + ``soundcloud_artist_url``.
 2. **Apply the artist mapping** — ``consolidate()`` runs
-   ``apply_mappings(EntityRole.ARTIST, …)`` for every accepted match,
+   ``apply_all_mappings(…)`` for every accepted match,
    which fills in ``bandcamp_artist_url`` from the curated TOML row.
 3. **Slug the title against the linked artist's domain** — Bandcamp's
    track URLs follow ``<artist_url>/track/<slug>``; we synthesise the
@@ -33,7 +33,7 @@ Tracks demoed:
 
 Run it::
 
-    pip install metadatarr[bandcamp,soundcloud]
+    uv pip install --prerelease=allow metadatarr
     python examples/resolve_mapping_demo.py
 """
 from __future__ import annotations
@@ -70,7 +70,7 @@ def _resolve_one(track_title: str, soundcloud_provider) -> dict:
     if sc_match is None:
         return {}
 
-    # Step 2: consolidate runs apply_mappings(ARTIST, …) and back-fills
+    # Step 2: consolidate runs apply_all_mappings(…) and back-fills
     # bandcamp_artist_url from the curated TOML row.
     result = consolidate([sc_match], local=sig)
     extras = dict(result.external_ids.extra)
@@ -113,8 +113,7 @@ def main() -> None:
     available = {p.name: p for p in active_providers(medium=MediaType.MUSIC)}
     soundcloud = available.get("soundcloud")
     if soundcloud is None:
-        print("\nThe SoundCloud provider is not active. Install it with:")
-        print("  pip install metadatarr[soundcloud]")
+        print("\nThe SoundCloud provider is not active.")
         return
 
     for track in TRACKS:

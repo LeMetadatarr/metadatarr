@@ -6,22 +6,36 @@ API reference: https://librivox.org/api/info
 from __future__ import annotations
 
 import logging
+import re
 from typing import Optional
 
-from mediavocab import MediaType, PlaybackModality
+from mediavocab import MediaType, PlaybackType
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
 from mediavocab.models.signals import Signals
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
-
-try:
-    import httpx
-except ImportError:  # pragma: no cover
-    httpx = None  # type: ignore[assignment]
+from metadatarr.transport import discard_cached, make_session, report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.librivox")
+_SESSION = make_session()
 
 _API = "https://librivox.org/api/feed/audiobooks/"  # trailing slash required by LibriVox
+
+
+_SUBTITLE = re.compile(r"\s*(?:,\s+or\s+|:\s+|\s+-\s+|;\s+)", re.IGNORECASE)
+
+
+def _headline(title: str, query: str) -> str:
+    """The catalogue title without its subtitle when the query asked for the short form.
+
+    LibriVox files books under the long title ("Frankenstein, or The Modern
+    Prometheus"); consolidation compares titles fuzzily and drops a match
+    whose title is that much longer than the one asked for.
+    """
+    head = _SUBTITLE.split(title, maxsplit=1)[0]
+    if head and head != title and head.casefold() == query.strip().casefold():
+        return head
+    return title
 
 
 class LibriVoxProvider(MetadataProvider):
@@ -29,18 +43,12 @@ class LibriVoxProvider(MetadataProvider):
 
     name = "librivox"
     media = {MediaType.AUDIOBOOK}
-    modality = {PlaybackModality.AUDIO}
-
-    def is_available(self) -> bool:
-        return True
+    playback_type = {PlaybackType.AUDIO}
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None
         if signals.medium and signals.medium != MediaType.AUDIOBOOK:
-            return None
-        if httpx is None:
-            LOG.warning("httpx not installed — librivox provider unavailable")
             return None
 
         # The LibriVox API returns HTTP 500 when ``title=^X`` and
@@ -54,13 +62,20 @@ class LibriVoxProvider(MetadataProvider):
         }
 
         def _query(params):
+            resp = None
             try:
-                resp = httpx.get(_API, params=params, timeout=10)
+                resp = _SESSION.get(_API, params=params, timeout=10)
                 resp.raise_for_status()
-                return resp.json()
+                data = resp.json()
             except Exception as exc:
+                report_failure(exc)
                 LOG.warning("librivox lookup failed: %s", exc)
+                if resp is not None:
+                    discard_cached(_SESSION, resp)
                 return {}
+            if not data.get("books"):
+                discard_cached(_SESSION, resp)
+            return data
 
         data = _query(base_params)
         if not data.get("books") and signals.artist:
@@ -100,7 +115,7 @@ class LibriVoxProvider(MetadataProvider):
             provider=self.name,
             confidence=0.80,
             signals=Signals(
-                title=top.get("title") or signals.title,
+                title=_headline(top.get("title") or signals.title, signals.title),
                 year=year,
                 language=top.get("language"),
                 medium=MediaType.AUDIOBOOK,

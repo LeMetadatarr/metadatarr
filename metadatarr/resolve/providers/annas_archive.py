@@ -19,8 +19,9 @@ from typing import Optional
 
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
 from mediavocab.models import ExternalIds
-from mediavocab import MediaType, PlaybackModality
+from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, match_quality
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.annas_archive")
 
@@ -28,7 +29,7 @@ LOG = logging.getLogger("metadatarr.resolve.providers.annas_archive")
 class AnnasArchiveProvider(MetadataProvider):
     name = "annas_archive"
     media = {MediaType.BOOK}
-    modality = {PlaybackModality.TEXT}
+    playback_type = {PlaybackType.PAGED}
     # Books are not classified by tutubo ContentType values; leave empty so
     # content_type filtering never excludes book results.
     content_types: set = set()
@@ -36,9 +37,6 @@ class AnnasArchiveProvider(MetadataProvider):
     def __init__(self) -> None:
         from metadatarr.client import AnnasArchiveClient
         self._client = AnnasArchiveClient()
-
-    def is_available(self) -> bool:
-        return True
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
@@ -49,6 +47,7 @@ class AnnasArchiveProvider(MetadataProvider):
         try:
             results = self._client.search(signals.title)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("annas_archive search failed: %s", exc)
             return None
 

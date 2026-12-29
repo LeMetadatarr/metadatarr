@@ -9,18 +9,16 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from mediavocab import MediaType, PlaybackModality
+from mediavocab import MediaType, PlaybackType
+from mediavocab.taxonomy import GENRE_ANIME, GENRE_MANGA
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
 from mediavocab.models.signals import Signals
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
-
-try:
-    import httpx
-except ImportError:  # pragma: no cover
-    httpx = None  # type: ignore[assignment]
+from metadatarr.transport import discard_cached, make_session, report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.jikan")
+_SESSION = make_session()
 
 _BASE = "https://api.jikan.moe/v4"
 
@@ -42,23 +40,18 @@ class JikanAnimeProvider(MetadataProvider):
 
     name = "jikan_anime"
     media = {MediaType.EPISODIC_SERIES, MediaType.MOVIE}
-    modality = {PlaybackModality.VIDEO}
-    genre_filter = {"anime"}
-
-    def is_available(self) -> bool:
-        return True
+    playback_type = {PlaybackType.VIDEO}
+    genre_filter = {GENRE_ANIME}
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None
         if not self.matches(signals):
             return None
-        if httpx is None:
-            LOG.warning("httpx not installed — jikan_anime provider unavailable")
-            return None
 
+        resp = None
         try:
-            resp = httpx.get(
+            resp = _SESSION.get(
                 f"{_BASE}/anime",
                 params={"q": signals.title, "limit": 5},
                 timeout=10,
@@ -66,10 +59,14 @@ class JikanAnimeProvider(MetadataProvider):
             resp.raise_for_status()
             items = resp.json().get("data") or []
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("jikan_anime lookup failed: %s", exc)
+            if resp is not None:
+                discard_cached(_SESSION, resp)
             return None
 
         if not items:
+            discard_cached(_SESSION, resp)
             return None
 
         # Year-filter when we have a hint
@@ -103,7 +100,7 @@ class JikanAnimeProvider(MetadataProvider):
         return ProviderMatch(
             provider=self.name,
             confidence=0.85,
-            signals=Signals(title=title, year=year, medium=MediaType.EPISODIC_SERIES, content_genres=["anime"]),
+            signals=Signals(title=title, year=year, medium=MediaType.EPISODIC_SERIES, content_genres=[GENRE_ANIME]),
             external_ids=ExternalIds(mal_id=mal_id, extra=extra),
             relations=relations,
         )
@@ -114,23 +111,18 @@ class JikanMangaProvider(MetadataProvider):
 
     name = "jikan_manga"
     media = {MediaType.COMIC}
-    modality = {PlaybackModality.TEXT}
-    genre_filter = {"manga"}
-
-    def is_available(self) -> bool:
-        return True
+    playback_type = {PlaybackType.PAGED}
+    genre_filter = {GENRE_MANGA}
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
             return None
         if not self.matches(signals):
             return None
-        if httpx is None:
-            LOG.warning("httpx not installed — jikan_manga provider unavailable")
-            return None
 
+        resp = None
         try:
-            resp = httpx.get(
+            resp = _SESSION.get(
                 f"{_BASE}/manga",
                 params={"q": signals.title, "limit": 5},
                 timeout=10,
@@ -138,10 +130,14 @@ class JikanMangaProvider(MetadataProvider):
             resp.raise_for_status()
             items = resp.json().get("data") or []
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("jikan_manga lookup failed: %s", exc)
+            if resp is not None:
+                discard_cached(_SESSION, resp)
             return None
 
         if not items:
+            discard_cached(_SESSION, resp)
             return None
 
         if signals.year is not None:
@@ -181,7 +177,7 @@ class JikanMangaProvider(MetadataProvider):
         return ProviderMatch(
             provider=self.name,
             confidence=0.85,
-            signals=Signals(title=title, year=year, medium=MediaType.COMIC, content_genres=["manga"]),
+            signals=Signals(title=title, year=year, medium=MediaType.COMIC, content_genres=[GENRE_MANGA]),
             external_ids=ExternalIds(mal_id=mal_id, extra=extra),
             relations=relations,
         )

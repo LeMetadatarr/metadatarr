@@ -32,8 +32,9 @@ from typing import Optional
 
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
 from mediavocab.models import ExternalIds
-from mediavocab import MediaType, PlaybackModality
+from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, match_quality
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.discogs")
 
@@ -45,14 +46,11 @@ class DiscogsProvider(MetadataProvider):
     name = "discogs"
     media = {MediaType.MUSIC_VIDEO, MediaType.MUSIC, MediaType.GENERIC}
     # Music releases ⇒ AUDIO; physical video media (LaserDisc / VHS) ⇒ VIDEO.
-    modality = {PlaybackModality.AUDIO, PlaybackModality.VIDEO}
+    playback_type = {PlaybackType.AUDIO, PlaybackType.VIDEO}
 
     def __init__(self, token: Optional[str] = None) -> None:
         from metadatarr.client import DiscogsClient
         self._client = DiscogsClient(token=token)
-
-    def is_available(self) -> bool:
-        return True
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
@@ -69,6 +67,7 @@ class DiscogsProvider(MetadataProvider):
                 fmt = signals.source_format or "Vinyl"
                 hits = self._client.search(signals.title, fmt=fmt)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("discogs search failed: %s", exc)
 
         if not hits:
@@ -117,7 +116,8 @@ class DiscogsProvider(MetadataProvider):
             return None
         try:
             release = self._client.get_release(external_ids.discogs_release)
-        except Exception:
+        except Exception as exc:
+            report_failure(exc)
             return None
         if release is None:
             return None

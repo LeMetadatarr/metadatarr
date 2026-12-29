@@ -33,8 +33,9 @@ from tutubo import search_yt_music
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
 from metadatarr.resolve.entities import EntityRole, ProviderEntity
 from mediavocab.models import ExternalIds
-from mediavocab import MediaType, PlaybackModality
+from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.youtube_music")
 
@@ -81,10 +82,7 @@ def _album_ids(top: dict) -> tuple[Optional[str], Optional[str], Optional[str]]:
 class YouTubeMusicProvider(MetadataProvider):
     name = "youtube_music"
     media = {MediaType.MUSIC}
-    modality = {PlaybackModality.AUDIO}
-
-    def is_available(self) -> bool:
-        return True
+    playback_type = {PlaybackType.AUDIO}
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
@@ -96,6 +94,7 @@ class YouTubeMusicProvider(MetadataProvider):
             query = f"{signals.artist} {signals.title}" if signals.artist else signals.title
             results = list(search_yt_music(query, as_dict=True))
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("youtube_music search failed: %s", exc)
             return None
 

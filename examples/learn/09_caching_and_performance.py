@@ -1,15 +1,21 @@
 """Step 9 — caching and performance.
 
-Provider responses are cached in-memory keyed by ``(provider.name,
-signal_hash(signals))``. A second resolve() call with equal signals
-hits the cache instead of the network. Disk caching for HTTP
-responses is provided by ``metadatarr.resolve._http_cache`` (used by
-several providers internally).
+Provider responses are cached in-memory. Single lookups use
+``(provider.name, signals.model_dump_json())`` keys. Candidate lists use
+``("cand:" + provider.name, signals.model_dump_json())`` keys, including lists
+from providers that override ``lookup_candidates()``. A second resolve()
+call with equal signals hits the cache instead of the network.
+
+HTTP requests flow through a shared session (``metadatarr.transport``)
+that adds per-host rate limiting and an opt-in disk cache. Enable the
+disk cache by setting ``METADATARR_HTTP_CACHE=1`` before running — no
+code change is required. See ``docs/transport.md`` for details.
 """
 from time import perf_counter
 
 from mediavocab import MediaType, Signals
 from metadatarr.resolve import resolve
+from metadatarr.resolve._cache import cache
 
 
 def time_it(label: str, fn) -> float:
@@ -31,10 +37,13 @@ def main() -> None:
 
     speedup = cold / max(warm, 1e-9)
     print(f"\nCache speedup on the 2nd call: {speedup:.0f}×")
-    print(f"  (in-memory cache hit: every provider returns instantly)")
-    print(f"\nThe cache key is (provider.name, signal_hash(signals)). Change")
-    print(f"any identity field on Signals (title, year, runtime, …) and the")
-    print(f"hash changes, so the cache misses.")
+    print("  (in-memory cache hit: every provider returns instantly)")
+    print(f"\nCache stats: {cache().hits} hits, {cache().misses} misses, "
+          f"{len(cache())} entries")
+    print("\nSingle lookups use (provider.name, signals as JSON) keys.")
+    print("Candidate lists use ('cand:' + provider.name, signals as JSON) keys.")
+    print("Change any field on Signals (title, year, runtime, …)")
+    print("and the key changes, so the cache misses.")
 
 
 if __name__ == "__main__":

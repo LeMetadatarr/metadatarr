@@ -14,9 +14,11 @@ import logging
 from typing import Optional
 
 from metadatarr.resolve.base import MetadataProvider, ProviderMatch, register
+from metadatarr.resolve.providers._tvmaze_client import TVmazeClient
 from mediavocab.models import ExternalIds
-from mediavocab import MediaType, PlaybackModality
+from mediavocab import MediaType, PlaybackType
 from mediavocab.models.signals import Signals, match_quality
+from metadatarr.transport import report_failure
 
 LOG = logging.getLogger("metadatarr.resolve.providers.tvmaze")
 
@@ -24,14 +26,10 @@ LOG = logging.getLogger("metadatarr.resolve.providers.tvmaze")
 class TVmazeProvider(MetadataProvider):
     name = "tvmaze"
     media = {MediaType.EPISODIC_SERIES}
-    modality = {PlaybackModality.VIDEO}
+    playback_type = {PlaybackType.VIDEO}
 
     def __init__(self) -> None:
-        from metadatarr.client import TVmazeClient
         self._client = TVmazeClient()
-
-    def is_available(self) -> bool:
-        return True
 
     def lookup(self, signals: Signals) -> Optional[ProviderMatch]:
         if not signals.title:
@@ -42,6 +40,7 @@ class TVmazeProvider(MetadataProvider):
         try:
             results = self._client.search_shows(signals.title)
         except Exception as exc:
+            report_failure(exc)
             LOG.warning("tvmaze search failed: %s", exc)
             return None
 
@@ -111,12 +110,14 @@ class TVmazeProvider(MetadataProvider):
         if external_ids.tvdb:
             try:
                 show = self._client.lookup_by_thetvdb(int(external_ids.tvdb))
-            except Exception:
+            except Exception as exc:
+                report_failure(exc)
                 show = None
         if show is None and external_ids.imdb:
             try:
                 show = self._client.lookup_by_imdb(external_ids.imdb)
-            except Exception:
+            except Exception as exc:
+                report_failure(exc)
                 show = None
         if show is None:
             return None
