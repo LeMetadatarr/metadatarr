@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.5a1](https://github.com/LeMetadatarr/metadatarr/tree/1.1.5a1) (2026-12-29)
+
+[Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.1.4a1...1.1.5a1)
+
+**Merged pull requests:**
+
+- fix: do not cache a Wikidata error as "no match", and keep the good hits [\#184](https://github.com/LeMetadatarr/metadatarr/pull/184) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [1.1.4a1](https://github.com/LeMetadatarr/metadatarr/tree/1.1.4a1) (2026-12-29)
 
 [Full Changelog](https://github.com/LeMetadatarr/metadatarr/compare/1.1.3a1...1.1.4a1)
