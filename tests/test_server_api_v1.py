@@ -838,6 +838,25 @@ def test_head_is_not_a_supported_method(provider):
     assert _client().head("/api/v1/resolve?title=zzv1").status_code == 405
 
 
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="metadatarr#219")
+def test_head_answers_as_get_without_a_body(provider):
+    client, url = _client(), "/api/v1/resolve?title=zzv1&medium=movie"
+    known = {"If-None-Match": client.get(url).headers["etag"]}
+    for headers, status in (({}, 200), ({"If-None-Match": '"other"'}, 200), (known, 304)):
+        got, head = client.get(url, headers=headers), client.head(url, headers=headers)
+        assert head.status_code == got.status_code == status
+        assert head.headers == got.headers
+        assert head.content == b""
+
+
+def test_head_needs_the_key_and_counts_for_the_rate_limit_of_get(provider):
+    client = _client(ServerConfig(api_keys=["k"], rate_limit_per_minute=1, rate_limit_burst=1))
+    url, key = "/api/v1/resolve?title=zzv1&medium=movie", {"X-Api-Key": "k"}
+    assert client.head(url).status_code == 401
+    assert client.head(url, headers=key).status_code == 200
+    assert client.get(url, headers=key).status_code == 429
+
+
 # ---------------------------------------------------------------------------
 # Second review: refund on refused batch, embedded uvicorn, Mount, NaN bodies
 # ---------------------------------------------------------------------------
