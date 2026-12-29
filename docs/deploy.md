@@ -73,6 +73,14 @@ predate versioning (`/resolve`, `/candidates`, `/enrich`, `/providers`,
 `/healthz`, `/stats`, `/identify/audio`) also answer at their unversioned
 paths.
 
+Each `GET` route also answers `HEAD`, with the status and the headers of `GET`
+and no body. This includes `304` for a matching `If-None-Match`, on the
+routes that send an `ETag`. A `HEAD` request does the same work as `GET`, so a
+client that wants the answer sends one `GET` with `If-None-Match`.
+
+`HEAD` follows the API key and the rate limit of its `GET` route. For an uptime
+monitor, use `/healthz`: it needs no key and has no rate limit.
+
 | Route | Purpose |
 | --- | --- |
 | `GET /api/v1/extras`, `GET /api/v1/variants` | the videos and the fan edits of an item (see [extras-and-variants.md](extras-and-variants.md)) |
