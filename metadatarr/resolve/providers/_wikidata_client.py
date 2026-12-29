@@ -58,7 +58,8 @@ class WikidataIds:
 
 
 class WikidataError(RuntimeError):
-    """The error that Wikidata names in the body of an answer."""
+    """An answer of Wikidata that is an error: the body names one or is not a
+    JSON object, or the status is 404."""
 
 
 class WikidataClient:
@@ -73,10 +74,11 @@ class WikidataClient:
         """The decoded JSON object. A transport, status or decoding failure and
         an ``error`` in the body raise when ``raise_errors`` is set, else give
         ``None``. An unknown entity is an answer, not a failure."""
-        r = None
+        good = None  # only an answer with a good status is in the disk cache
         try:
             r = self._session.get(API, params=params, timeout=20)
             r.raise_for_status()
+            good = r
             data = r.json()
             if not isinstance(data, dict):
                 raise WikidataError("the answer is not a JSON object")
@@ -84,10 +86,13 @@ class WikidataClient:
             if error and error.get("code") != "no-such-entity":
                 raise WikidataError(f"{error.get('code')}: {error.get('info')}")
         except Exception as exc:
-            if r is not None:
-                discard_cached(self._session, r)
+            if good is not None:
+                discard_cached(self._session, good)
             if self.raise_errors:
                 raise
+            if getattr(getattr(exc, "response", None), "status_code", None) == 404:
+                # report_failure() takes a 404 as "unknown", which has status 200 here
+                exc = WikidataError(str(exc))
             report_failure(exc)
             LOG.warning("wikidata %s failed: %s", params["action"], exc)
             return None

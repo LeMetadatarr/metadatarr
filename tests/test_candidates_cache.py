@@ -438,7 +438,6 @@ def test_wikidata_keeps_the_good_hits_when_one_entity_request_fails(monkeypatch,
     assert _qids(candidates(_signals())) == ["Q1", "Q2", "Q3"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="metadatarr#184")
 def test_wikidata_entity_404_is_a_failure(monkeypatch, tmp_path):
     from metadatarr.resolve import _cache
 
@@ -462,7 +461,6 @@ def test_wikidata_entity_404_is_a_failure(monkeypatch, tmp_path):
     assert _qids(candidates(_signals())) == ["Q1", "Q2", "Q3"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="metadatarr#184")
 @pytest.mark.parametrize("action", ["wbsearchentities", "wbgetentities"])
 def test_refresh_in_a_wikidata_outage_keeps_the_disk_cache(monkeypatch, tmp_path, action):
     down = []
