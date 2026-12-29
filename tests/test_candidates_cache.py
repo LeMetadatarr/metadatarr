@@ -361,15 +361,16 @@ LAGGED = {"error": {"code": "maxlag", "info": "Waiting for 10.64.0.170: 6 second
 
 def _wikidata_over_http(monkeypatch, tmp_path, answer):
     """The provider with its HTTP disk cache on. ``answer(params)`` gives the
-    body of a request, or raises."""
+    body of a request or a bad status, or raises."""
     from metadatarr import transport
     from metadatarr.resolve.providers import wikidata
 
     def send(adapter, request, **kwargs):
         params = {k: v[0] for k, v in parse_qs(urlsplit(request.url).query).items()}
+        body = answer(params)
         response = requests.Response()
-        response.status_code, response.url = 200, request.url
-        response._content = json.dumps(answer(params)).encode()
+        response.status_code, response.url = body if isinstance(body, int) else 200, request.url
+        response._content = json.dumps(body).encode()
         return response
 
     monkeypatch.setenv("METADATARR_HTTP_CACHE", str(tmp_path))
@@ -435,3 +436,58 @@ def test_wikidata_keeps_the_good_hits_when_one_entity_request_fails(monkeypatch,
     broken.clear()
     now[0] += _cache.FAILURE_TTL + 1
     assert _qids(candidates(_signals())) == ["Q1", "Q2", "Q3"]
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="metadatarr#184")
+def test_wikidata_entity_404_is_a_failure(monkeypatch, tmp_path):
+    from metadatarr.resolve import _cache
+
+    now, missing = [1000.0], ["Q2"]
+
+    def answer(params):
+        if params.get("ids") in missing:
+            return 404  # an unknown id has status 200
+        return _good_answer(params, hits=("Q1", "Q2", "Q3"))
+
+    monkeypatch.setattr(_cache, "_now", lambda: now[0])
+    _wikidata_over_http(monkeypatch, tmp_path, answer)
+    sink = []
+
+    assert _qids(candidates(_signals(), sink=sink)) == ["Q1", "Q3"]
+    assert [(e.provider, e.error_type) for e in sink] == [("wikidata", "WikidataError")]
+    assert "404" in sink[0].message
+
+    missing.clear()
+    now[0] += _cache.FAILURE_TTL + 1
+    assert _qids(candidates(_signals())) == ["Q1", "Q2", "Q3"]
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="metadatarr#184")
+@pytest.mark.parametrize("action", ["wbsearchentities", "wbgetentities"])
+def test_refresh_in_a_wikidata_outage_keeps_the_disk_cache(monkeypatch, tmp_path, action):
+    down = []
+
+    def answer(params):
+        if params["action"] in down:
+            return 503
+        return _good_answer(params, hits=("Q1", "Q2", "Q3"))
+
+    _wikidata_over_http(monkeypatch, tmp_path, answer)
+    candidates(_signals())
+    down.append(action)
+    with bypass_cache():
+        candidates(_signals())
+    cache().clear()
+
+    assert _qids(candidates(_signals())) == ["Q1", "Q2", "Q3"]
+
+
+def test_wikidata_body_that_is_no_object_is_a_failure_and_not_cached(monkeypatch, tmp_path):
+    bodies = [["not", "an", "object"]]
+    _wikidata_over_http(monkeypatch, tmp_path,
+                        lambda params: bodies.pop() if bodies else _good_answer(params))
+    sink = []
+
+    assert candidates(_signals(), sink=sink) == []
+    assert _qids(candidates(_signals(), sink=sink)) == ["Q1"]
+    assert [(e.provider, e.error_type) for e in sink] == [("wikidata", "WikidataError")]
