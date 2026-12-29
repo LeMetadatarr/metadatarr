@@ -5,10 +5,13 @@ search (``wbsearchentities``), the cross-reference claims of one entity
 (``haswbstatement``). No key is needed."""
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any, List, Optional, Tuple
 
-from metadatarr.transport import make_session, report_failure
+from metadatarr.transport import discard_cached, make_session, report_failure
+
+LOG = logging.getLogger("metadatarr.resolve.providers.wikidata")
 
 API = "https://www.wikidata.org/w/api.php"
 
@@ -54,6 +57,11 @@ class WikidataIds:
     goodreads: Optional[str] = None
 
 
+class WikidataError(RuntimeError):
+    """An answer of Wikidata that is an error: the body names one or is not a
+    JSON object, or the status is 404."""
+
+
 class WikidataClient:
     #: Raise a failed request instead of answering as if nothing was found.
     raise_errors = False
@@ -63,18 +71,32 @@ class WikidataClient:
         self._session.headers["Accept"] = "application/json"
 
     def _get(self, **params: Any) -> Optional[dict]:
-        """The decoded JSON object. A transport, status or decoding failure
-        raises when ``raise_errors`` is set, else gives ``None``."""
+        """The decoded JSON object. A transport, status or decoding failure and
+        an ``error`` in the body raise when ``raise_errors`` is set, else give
+        ``None``. An unknown entity is an answer, not a failure."""
+        good = None  # only an answer with a good status is in the disk cache
         try:
             r = self._session.get(API, params=params, timeout=20)
             r.raise_for_status()
+            good = r
             data = r.json()
+            if not isinstance(data, dict):
+                raise WikidataError("the answer is not a JSON object")
+            error = data.get("error")  # sent with status 200
+            if error and error.get("code") != "no-such-entity":
+                raise WikidataError(f"{error.get('code')}: {error.get('info')}")
         except Exception as exc:
+            if good is not None:
+                discard_cached(self._session, good)
             if self.raise_errors:
                 raise
+            if getattr(getattr(exc, "response", None), "status_code", None) == 404:
+                # report_failure() takes a 404 as "unknown", which has status 200 here
+                exc = WikidataError(str(exc))
             report_failure(exc)
+            LOG.warning("wikidata %s failed: %s", params["action"], exc)
             return None
-        return data if isinstance(data, dict) else None
+        return data
 
     def search(self, title: str, language: str = "en", limit: int = 5) -> List[SearchHit]:
         if not title:
