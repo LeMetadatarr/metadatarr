@@ -320,8 +320,12 @@ records the failure in [`provider_errors`](#provider-errors--resultprovider_erro
 and the next call tries again. When only an entity fetch of `wikidata` fails, the
 answer keeps the other candidates, and the failure is in `provider_errors`. This
 answer stays in the cache for 60 seconds. The first call after that asks Wikidata
-again. An entity fetch that hangs can use all of the 20 seconds of the round. That
-call then has no Wikidata candidate, and the error is a `TimeoutError`.
+again.
+
+One exception: an entity fetch that hangs can use all of the 20 seconds of the
+round. That call then has no Wikidata candidate, and the error is a
+`TimeoutError`. The provider continues in the background, and a later call can
+use its answer.
 
 Providers without an override still emit a single candidate (their
 `lookup()` result) and participate in confidence ordering normally.
@@ -410,7 +414,7 @@ returned. Each swallowed failure is also recorded structurally on
 
 Inspect it to tell "no match" apart from "the lookup broke". An entry in
 `provider_errors` means one of these: a request failed, an upstream response
-changed shape, or a provider did not answer before the deadline (`TimeoutError`).
+changed shape, or a provider did not answer before its deadline (`TimeoutError`).
 The list is always present; it is empty when every provider either matched or
 returned nothing cleanly. One exception: a provider with weak evidence that
 `resolve()` did not wait for, because a catalogue match was accepted, is not in
