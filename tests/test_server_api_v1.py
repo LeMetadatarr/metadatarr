@@ -834,11 +834,6 @@ def test_batch_error_items_serialize_null_result_and_null_error(provider):
     assert ok["error"] is None and bad["result"] is None and bad["ok"] is False
 
 
-def test_head_is_not_a_supported_method(provider):
-    assert _client().head("/api/v1/resolve?title=zzv1").status_code == 405
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="metadatarr#219")
 def test_head_answers_as_get_without_a_body(provider):
     client, url = _client(), "/api/v1/resolve?title=zzv1&medium=movie"
     known = {"If-None-Match": client.get(url).headers["etag"]}

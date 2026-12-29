@@ -162,8 +162,8 @@ def _cached_response(request: Request, payload: Any, *, config: ServerConfig,
     equal to the provider cache TTL (or ``max_age`` when given).
 
     A result produced while a provider failed (``degraded``) is sent with
-    ``no-cache`` so clients revalidate it. A ``GET`` whose
-    ``If-None-Match`` names the current ETag gets ``304 Not Modified``.
+    ``no-cache`` so clients revalidate it. A ``GET`` or ``HEAD``
+    whose ``If-None-Match`` names the current ETag gets ``304 Not Modified``.
     """
     body = json.dumps(_finite(jsonable_encoder(payload)), separators=(",", ":"),
                       ensure_ascii=False, allow_nan=False).encode("utf-8")
@@ -173,7 +173,7 @@ def _cached_response(request: Request, payload: Any, *, config: ServerConfig,
     cache_control = "no-cache" if degraded or age <= 0 else f"{scope}, max-age={age}"
     headers = {"ETag": etag, "Cache-Control": cache_control}
     inm = request.headers.get("if-none-match")
-    if request.method == "GET" and inm and _etag_matches(inm, etag):
+    if request.method in ("GET", "HEAD") and inm and _etag_matches(inm, etag):
         return Response(status_code=304, headers=headers)
     return Response(content=body, media_type="application/json", headers=headers)
 
