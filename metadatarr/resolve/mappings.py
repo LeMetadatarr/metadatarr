@@ -45,6 +45,7 @@ from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from metadatarr.resolve.entities import EntityRole
+from metadatarr.resolve._cache import _LRU
 from mediavocab.models import ExternalIds
 
 LOG = logging.getLogger("metadatarr.resolve.mappings")
@@ -150,46 +151,75 @@ class MappingEntry:
 # Mapping store
 # ---------------------------------------------------------------------------
 
+def _probe(external_ids: ExternalIds) -> Dict[str, str]:
+    """Build the flat identifier dict used for index lookup."""
+    probe: Dict[str, str] = {}
+    for fname in _FIRST_CLASS:
+        val = getattr(external_ids, fname, None)
+        if val is not None:
+            probe[fname] = str(val)
+    probe.update((k, v) for k, v in external_ids.extra.items() if isinstance(v, str))
+    return probe
+
+
+_MEMO_MISS = object()
+_MEMO_MAX_ENTRIES = 4096
+
+
 class MappingStore:
-    """In-memory index of mapping entries."""
+    """In-memory index of mapping entries with a bounded result memo."""
 
     def __init__(self) -> None:
         self._entries: List[MappingEntry] = []
         # (key, normalised_value) -> entry
         self._index: Dict[Tuple[str, str], MappingEntry] = {}
+        self._memo = _LRU(max_entries=_MEMO_MAX_ENTRIES)
+        # Prevent an add() from clearing the memo while an apply() is between
+        # lookup and insertion, which could otherwise reinsert a stale result.
+        self._memo_lock = threading.RLock()
 
     def add(self, entry: MappingEntry) -> None:
-        """Add an entry and index all its identifiers."""
-        # Check for overlap with existing entries — if any identifier already
-        # points to an entry of the same role, merge rather than duplicate.
-        existing: Optional[MappingEntry] = None
-        for k, v in entry.index_pairs():
-            existing = self._index.get((k, v))
+        """Add an entry, index its identifiers, and invalidate the memo."""
+        with self._memo_lock:
+            # Check for overlap with existing entries — if any identifier already
+            # points to an entry of the same role, merge rather than duplicate.
+            existing: Optional[MappingEntry] = None
+            for k, v in entry.index_pairs():
+                existing = self._index.get((k, v))
+                if existing and existing.role == entry.role:
+                    break
             if existing and existing.role == entry.role:
-                break
-        if existing and existing.role == entry.role:
-            # Merge new identifiers into the existing entry.
-            existing.identifiers.update(entry.identifiers)
-            if entry.name and not existing.name:
-                existing.name = entry.name
-            # Re-index new keys — overwrite so merged entry wins for all keys.
-            for k, v in entry.index_pairs():
-                self._index[(k, v)] = existing
-        else:
-            self._entries.append(entry)
-            for k, v in entry.index_pairs():
-                self._index[(k, v)] = entry
+                # Merge new identifiers into the existing entry.
+                existing.identifiers.update(entry.identifiers)
+                if entry.name and not existing.name:
+                    existing.name = entry.name
+                # Re-index new keys — overwrite so merged entry wins for all keys.
+                for k, v in entry.index_pairs():
+                    self._index[(k, v)] = existing
+            else:
+                self._entries.append(entry)
+                for k, v in entry.index_pairs():
+                    self._index[(k, v)] = entry
+            self._memo.clear()
 
     def lookup(self, role: EntityRole,
                ids: Dict[str, str]) -> Optional[MappingEntry]:
         """Return the first mapping entry that shares any identifier with
         ``ids`` and has the right ``role``.  ``ids`` values are raw strings
         (not yet normalised)."""
-        for k, v in ids.items():
-            entry = self._index.get((k, _norm(v)))
-            if entry and entry.role == role:
-                return entry
-        return None
+        with self._memo_lock:
+            for k, v in ids.items():
+                entry = self._index.get((k, _norm(v)))
+                if entry and entry.role == role:
+                    return entry
+            return None
+
+    def _apply_direct(self, role: EntityRole, external_ids: ExternalIds,
+                      min_score: float) -> ExternalIds:
+        entry = self.lookup(role, _probe(external_ids))
+        if entry is None or entry.score < min_score:
+            return external_ids
+        return entry.to_external_ids().merge(external_ids)
 
     def apply(self, role: EntityRole,
               external_ids: ExternalIds,
@@ -199,21 +229,38 @@ class MappingStore:
         If no mapping matches, returns ``external_ids`` unchanged. Mappings
         whose ``score`` is below *min_score* are skipped — useful when
         callers ingest a mix of hand-curated (``score=1.0``) and
-        auto-generated (probabilistic) entries.
+        auto-generated (probabilistic) entries. Results are memoized by role
+        and canonical payload; score filtering still uses the current call.
+        Payloads with non-string ``extra`` values bypass the memo.
         """
-        # Build a flat dict of all identifiers to search against the index.
-        probe: Dict[str, str] = {}
-        for fname in _FIRST_CLASS:
-            val = getattr(external_ids, fname, None)
-            if val is not None:
-                probe[fname] = str(val)
-        probe.update((k, v) for k, v in external_ids.extra.items() if isinstance(v, str))
+        if not all(isinstance(k, str) and isinstance(v, str)
+                   for k, v in external_ids.extra.items()):
+            return self._apply_direct(role, external_ids, min_score)
 
-        entry = self.lookup(role, probe)
-        if entry is None or entry.score < min_score:
-            return external_ids
-        # Merge: mapping provides the base, actual result takes precedence.
-        return entry.to_external_ids().merge(external_ids)
+        # The JSON payload contains the same identifiers as the probe, but
+        # avoids rebuilding that dict on a warm call. Non-string extras bypass
+        # the memo because their values are caller-owned and may be mutable.
+        key = (role.value, external_ids.model_dump_json(exclude_none=True))
+        with self._memo_lock:
+            cached = self._memo.get(key)
+            if cached is _MEMO_MISS:
+                return external_ids
+            if cached is not None:
+                score, result = cached
+                if score < min_score:
+                    return external_ids
+                return result.model_copy(deep=True)
+
+            entry = self.lookup(role, _probe(external_ids))
+            if entry is None:
+                self._memo.put(key, _MEMO_MISS)
+                return external_ids
+            result = entry.to_external_ids().merge(external_ids)
+            # Store a private copy so caller mutation cannot poison the memo.
+            self._memo.put(key, (entry.score, result.model_copy(deep=True)))
+            if entry.score < min_score:
+                return external_ids
+            return result
 
     def __len__(self) -> int:
         return len(self._entries)
