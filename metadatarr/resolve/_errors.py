@@ -63,12 +63,13 @@ class trap(AbstractContextManager):
             # BaseException-only failures (KeyboardInterrupt, SystemExit)
             # must propagate.
             return False
+        stage = getattr(exc, "_metadatarr_stage", self.stage)
         LOG.warning("provider %s failed during %s: %s",
-                    self.provider_name, self.stage, exc)
+                    self.provider_name, stage, exc)
         if self.sink is not None:
             self.sink.append(ProviderError(
                 provider=self.provider_name,
-                stage=self.stage,
+                stage=stage,
                 error_type=exc.__class__.__name__,
                 message=str(exc)[:_MAX_MESSAGE],
             ))

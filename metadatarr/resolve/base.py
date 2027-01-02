@@ -224,7 +224,12 @@ class MetadataProvider(ABC):
         :func:`consolidate` to pick across providers (e.g. namesake bands,
         ambiguous person searches).
         """
-        match = self.lookup(signals)
+        try:
+            match = self.lookup(signals)
+        except Exception as exc:
+            # Preserve the error stage through the uniform candidate cache.
+            setattr(exc, "_metadatarr_stage", "lookup")
+            raise
         return [match] if match is not None else []
 
     def search(self, kind: str, signals: Signals) -> List[SearchCandidate]:
@@ -435,24 +440,21 @@ def _gather_candidates(provider: "MetadataProvider",
                        signals: Signals,
                        sink: Optional[List[ProviderError]] = None,
                        ) -> List[ProviderMatch]:
-    """Internal: pull this provider's candidates via the cache when its
-    `lookup_candidates` is the default (single-best wrapper); otherwise call
-    the override directly. A provider that raises is trapped: the failure is
-    logged, recorded in ``sink``, and this returns ``[]``."""
+    """Internal: pull this provider's candidates through the uniform cache.
+
+    The offline layer gets the first chance to answer. A live provider that
+    raises is trapped: the failure is logged, recorded in ``sink``, and this
+    returns ``[]``.
+    """
     from metadatarr.offline import layer
-    from metadatarr.resolve._cache import cached_lookup
+    from metadatarr.resolve._cache import cached_candidates
 
     with trap(provider.name, "offline", sink):
         served = layer.front_candidates(provider.name, signals)
         if served is not None:
             return served
-    if type(provider).lookup_candidates is MetadataProvider.lookup_candidates:
-        with trap(provider.name, "lookup", sink):
-            single = cached_lookup(provider, signals)
-            return layer.stamp_live([single] if single is not None else [])
-        return []
     with trap(provider.name, "candidates", sink):
-        return layer.stamp_live(provider.lookup_candidates(signals) or [])
+        return layer.stamp_live(cached_candidates(provider, signals))
     return []
 
 

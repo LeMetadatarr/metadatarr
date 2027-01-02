@@ -434,6 +434,8 @@ Default `lookup_candidates` wraps `lookup`. Built-in overrides:
 
 Providers without an override still emit a single candidate (their
 `lookup()` result) and participate in confidence ordering normally.
+The resolver caches candidate lists for default wrappers and overrides in
+the same process-wide LRU.
 
 ### Querying the registry
 

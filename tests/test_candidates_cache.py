@@ -13,7 +13,7 @@ from metadatarr.resolve import (
     Signals,
     candidates,
 )
-from metadatarr.resolve._cache import cache
+from metadatarr.resolve._cache import cache, cached_lookup
 
 
 @pytest.fixture(autouse=True)
@@ -86,7 +86,6 @@ def _signals() -> Signals:
     return Signals(title="X", medium=MediaType.MOVIE)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="LeMetadatarr/metadatarr#119")
 def test_override_provider_cached_second_call_no_network(monkeypatch):
     provider = _OverrideSpy("override-cached", [_match("override-cached", tmdb_movie=1)])
     _only(monkeypatch, provider)
@@ -109,7 +108,6 @@ def test_default_provider_still_cached(monkeypatch):
     assert provider.calls == 1
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="LeMetadatarr/metadatarr#119")
 def test_empty_candidates_cached_as_miss(monkeypatch):
     provider = _OverrideSpy("empty-cached")
     _only(monkeypatch, provider)
@@ -132,16 +130,21 @@ def test_exception_not_cached(monkeypatch):
     assert all(error.stage == "candidates" for error in sink)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="LeMetadatarr/metadatarr#119")
 def test_clear_resets_candidate_namespace(monkeypatch):
     provider = _OverrideSpy("clear-candidates", [_match("clear-candidates", tmdb_movie=3)])
     _only(monkeypatch, provider)
-    key = ("cand:" + provider.name, signal_hash(_signals()))
+    signals = _signals()
+    lookup_key = (provider.name, signal_hash(signals))
+    candidate_key = ("cand:" + provider.name, signal_hash(signals))
 
-    candidates(_signals())
-    assert key in cache()
+    cached_lookup(provider, signals)
+    candidates(signals)
+    assert lookup_key in cache()
+    assert candidate_key in cache()
+
     cache().clear()
-    assert key not in cache()
+    assert lookup_key not in cache()
+    assert candidate_key not in cache()
 
-    candidates(_signals())
+    candidates(signals)
     assert provider.calls == 2
